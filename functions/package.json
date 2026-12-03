@@ -2,7 +2,7 @@
   "name": "anddhen-functions",
   "description": "Cloud Functions for Anddhen compute endpoints (resume parsing, AI suggestions)",
   "engines": {
-    "node": "20"
+    "node": "22"
   },
   "main": "index.js",
   "scripts": {
