@@ -7,7 +7,6 @@
 # Requires more than the rules deploy does. See functions/README.md:
 #   - Blaze (pay-as-you-go) billing on the project — v2 functions won't deploy on Spark
 #   - The FIREBASE_SERVICE_ACCOUNT principal needs the deploy roles listed there
-#   - The OPENAI_API_KEY secret must exist in Secret Manager (aiSuggestions binds it)
 name: Deploy Cloud Functions
 
 on:

@@ -23,7 +23,7 @@ cd functions && npm i && npm run deploy
 
 ## Prerequisites for the CI deploy
 
-Function deploys need materially more than the rules deploy does. All three must hold
+Function deploys need materially more than the rules deploy does. Both must hold
 or the workflow fails:
 
 ### 1. Blaze billing
@@ -45,19 +45,9 @@ of the roles the rules deploy needs:
 | `roles/iam.serviceAccountUser` | Lets the deployer act as the functions' runtime service account |
 | `roles/artifactregistry.admin` | Stores the built container images |
 | `roles/cloudbuild.builds.editor` | Runs the build |
-| `roles/secretmanager.secretAccessor` | `aiSuggestions` binds the `OPENAI_API_KEY` secret |
 
 `roles/editor` covers all of these in one grant, but hands the CI key far more power
 than deploying needs — prefer the granular list.
-
-### 3. The `OPENAI_API_KEY` secret must exist
-
-`aiSuggestions` declares `defineSecret('OPENAI_API_KEY')`, and the deploy fails if the
-secret isn't in Secret Manager. Create it once from a machine with `firebase login`:
-
-```bash
-firebase functions:secrets:set OPENAI_API_KEY --project anddhen
-```
 
 The stocks functions (`searchSymbols`, `stockMetrics`) need no API key — they use
 Yahoo Finance via `yahoo-finance2`.
