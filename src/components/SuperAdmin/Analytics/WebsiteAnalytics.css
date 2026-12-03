@@ -1,0 +1,184 @@
+/* Website Analytics card — same surface and blue accent as the dashboard cards
+   (Dashboard.css), sized as a full-width panel above the card grid. */
+
+.wa-card {
+  position: relative;
+  background: #ffffff;
+  border: 1px solid rgba(59, 130, 246, 0.15);
+  border-radius: 18px;
+  box-shadow:
+    0 4px 20px rgba(0, 0, 0, 0.06),
+    0 0 0 1px rgba(59, 130, 246, 0.04);
+  padding: 20px;
+  margin-bottom: 24px;
+  overflow: hidden;
+}
+.wa-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+  background: linear-gradient(90deg, #3b82f6, #06b6d4, #6366f1);
+}
+
+.wa-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.wa-icon {
+  width: 44px !important;
+  height: 44px !important;
+  font-size: 1.25rem !important;
+}
+.wa-title {
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: #1e293b;
+  margin: 0;
+}
+.wa-muted {
+  color: #64748b;
+  text-decoration: none;
+}
+.wa-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.wa-range {
+  width: auto;
+}
+
+.wa-empty {
+  padding: 32px 12px;
+  text-align: center;
+  color: #4a5568;
+}
+
+.wa-body {
+  transition: opacity 0.2s ease;
+}
+.wa-refreshing {
+  opacity: 0.6;
+}
+
+/* KPI tiles */
+.wa-kpis {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 20px;
+}
+.wa-kpi {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  min-width: 0;
+}
+.wa-kpi-label {
+  font-size: 0.78rem;
+  color: #64748b;
+}
+.wa-kpi-value {
+  font-size: 1.4rem;
+  font-weight: 700;
+  color: #1e293b;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+.wa-delta {
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+.wa-delta-good {
+  color: #15803d;
+}
+.wa-delta-bad {
+  color: #b91c1c;
+}
+.wa-delta-flat {
+  color: #64748b;
+}
+
+/* Chart + ranked lists */
+.wa-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 20px;
+}
+.wa-list-title {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #334155;
+  margin-bottom: 10px;
+}
+.wa-list-row {
+  margin-bottom: 10px;
+  font-size: 0.85rem;
+}
+.wa-list-label {
+  color: #334155;
+  min-width: 0;
+}
+.wa-list-value {
+  color: #1e293b;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.wa-bar {
+  height: 4px;
+  margin-top: 4px;
+  background: #eef2f7;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.wa-bar span {
+  display: block;
+  height: 100%;
+  background: #3b82f6;
+  border-radius: 4px;
+}
+
+.wa-tooltip {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 0.8rem;
+  color: #1e293b;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+}
+
+@media (max-width: 1199.98px) {
+  .wa-kpis {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .wa-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .wa-chart {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 575.98px) {
+  .wa-card {
+    padding: 16px;
+  }
+  .wa-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .wa-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .wa-kpi-value {
+    font-size: 1.2rem;
+  }
+}

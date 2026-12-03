@@ -8,6 +8,8 @@
  *   setDefaultWords({ data })            -> { ok }   (admin-only)
  *   searchSymbols({ query })             -> { results }        (Yahoo Finance, NO key)
  *   stockMetrics({ ticker, parameters }) -> { values, sector } (Yahoo Finance, NO key)
+ *   websiteAnalytics({ project, days })  -> { totals, previous, daily, topPages, topSources }
+ *                                           (GA4 Data API, caller must hold the project)
  *
  * Deploy: from functions/ run `npm i` then `npm run deploy`.
  * Secret (only for aiSuggestions/parseResume-AI): firebase functions:secrets:set OPENAI_API_KEY
@@ -20,6 +22,7 @@ const functionsV1 = require('firebase-functions/v1');
 const { defineSecret } = require('firebase-functions/params');
 const admin = require('firebase-admin');
 const yahooFinance = require('yahoo-finance2').default;
+const { BetaAnalyticsDataClient } = require('@google-analytics/data');
 // Quiet the one-time survey notice, and don't throw on schema mismatches
 // (Yahoo frequently returns extra/unexpected fields — we only read a few).
 try {
@@ -305,3 +308,149 @@ exports.cleanupUserProfile = functionsV1.auth.user().onDelete(async user => {
   }
 });
 
+
+/* ------------------------------------------------------------------------- *
+ * Website analytics (GA4) for the employee-dashboard Analytics card.
+ *
+ * Who may read which site is decided HERE, not in the browser: admins and
+ * above see every project; an employee needs the `analytics` dashboard card
+ * (User/{uid}.cardAccess) AND the project in User/{uid}.analyticsProjects.
+ *
+ * GA4 property IDs live in Firestore at analyticsConfig/properties as
+ * { anddhen: '123456789', indimitra: '987654321' } (admins set them from the
+ * card). The functions' runtime service account must be added as a Viewer on
+ * each GA4 property, and the Google Analytics Data API enabled — see README.
+ *
+ * Keep ANALYTICS_PROJECTS in step with src/services/analytics/projects.js.
+ * ------------------------------------------------------------------------- */
+const ANALYTICS_PROJECTS = ['anddhen', 'indimitra'];
+const ANALYTICS_RANGES = [7, 28, 90];
+let gaClient = null;
+const ga = () => {
+  if (!gaClient) gaClient = new BetaAnalyticsDataClient();
+  return gaClient;
+};
+
+function isAdminRole(role) {
+  return role === 'admin' || role === 'superadmin';
+}
+
+async function assertAnalyticsAccess(request, project) {
+  const snap = await db.doc(`User/${request.auth.uid}`).get();
+  const data = snap.exists ? snap.data() : {};
+  const role = data.role || 'user';
+  if (isAdminRole(role)) return;
+  const cards = Array.isArray(data.cardAccess) ? data.cardAccess : [];
+  const projects = Array.isArray(data.analyticsProjects) ? data.analyticsProjects : [];
+  if (role === 'employee' && cards.includes('analytics') && projects.includes(project)) return;
+  throw new HttpsError(
+    'permission-denied',
+    `You have not been given access to ${project} analytics.`
+  );
+}
+
+const gaNum = v => Number(v || 0);
+
+/** One GA4 runReport, rows flattened to { dims: [...], metrics: [...] }. */
+async function gaReport(property, body) {
+  const [res] = await ga().runReport({ property: `properties/${property}`, ...body });
+  return (res.rows || []).map(r => ({
+    dims: (r.dimensionValues || []).map(d => d.value),
+    metrics: (r.metricValues || []).map(m => gaNum(m.value)),
+  }));
+}
+
+const KPI_METRICS = [
+  'activeUsers',
+  'newUsers',
+  'sessions',
+  'screenPageViews',
+  'averageSessionDuration',
+  'bounceRate',
+];
+
+function kpiRow(row) {
+  const out = {};
+  KPI_METRICS.forEach((name, i) => {
+    out[name] = row ? row.metrics[i] : 0;
+  });
+  return out;
+}
+
+exports.websiteAnalytics = onCall(async request => {
+  requireAuth(request);
+  const { project } = request.data || {};
+  const days = ANALYTICS_RANGES.includes(Number(request.data?.days))
+    ? Number(request.data.days)
+    : 28;
+  if (!ANALYTICS_PROJECTS.includes(project)) {
+    throw new HttpsError('invalid-argument', 'Unknown analytics project.');
+  }
+  await assertAnalyticsAccess(request, project);
+
+  const cfg = await db.doc('analyticsConfig/properties').get();
+  const property = String((cfg.exists && cfg.data()[project]) || '').trim();
+  if (!/^\d+$/.test(property)) {
+    return { project, days, configured: false };
+  }
+
+  const current = { startDate: `${days}daysAgo`, endDate: 'today', name: 'current' };
+  const previous = {
+    startDate: `${days * 2}daysAgo`,
+    endDate: `${days + 1}daysAgo`,
+    name: 'previous',
+  };
+  const metrics = KPI_METRICS.map(name => ({ name }));
+
+  try {
+    const [cur, prev, daily, pages, sources] = await Promise.all([
+      gaReport(property, { dateRanges: [current], metrics }),
+      gaReport(property, { dateRanges: [previous], metrics }),
+      gaReport(property, {
+        dateRanges: [current],
+        dimensions: [{ name: 'date' }],
+        metrics: [{ name: 'activeUsers' }, { name: 'screenPageViews' }],
+        orderBys: [{ dimension: { dimensionName: 'date' } }],
+      }),
+      gaReport(property, {
+        dateRanges: [current],
+        dimensions: [{ name: 'pagePath' }],
+        metrics: [{ name: 'screenPageViews' }],
+        orderBys: [{ metric: { metricName: 'screenPageViews' }, desc: true }],
+        limit: 6,
+      }),
+      gaReport(property, {
+        dateRanges: [current],
+        dimensions: [{ name: 'sessionDefaultChannelGroup' }],
+        metrics: [{ name: 'sessions' }],
+        orderBys: [{ metric: { metricName: 'sessions' }, desc: true }],
+        limit: 6,
+      }),
+    ]);
+    return {
+      project,
+      days,
+      configured: true,
+      totals: kpiRow(cur[0]),
+      previous: kpiRow(prev[0]),
+      // GA4 returns YYYYMMDD; hand the client ISO dates.
+      daily: daily.map(r => ({
+        date: `${r.dims[0].slice(0, 4)}-${r.dims[0].slice(4, 6)}-${r.dims[0].slice(6, 8)}`,
+        users: r.metrics[0],
+        views: r.metrics[1],
+      })),
+      topPages: pages.map(r => ({ path: r.dims[0], views: r.metrics[0] })),
+      topSources: sources.map(r => ({ channel: r.dims[0], sessions: r.metrics[0] })),
+    };
+  } catch (e) {
+    console.error(`websiteAnalytics(${project}) failed:`, e);
+    const msg = String((e && e.message) || e);
+    if (/PERMISSION_DENIED|does not have sufficient permissions/i.test(msg)) {
+      throw new HttpsError(
+        'failed-precondition',
+        'The analytics service account has no access to this GA4 property yet. Add it as a Viewer in Google Analytics.'
+      );
+    }
+    throw new HttpsError('internal', 'Could not load analytics from Google Analytics.');
+  }
+});

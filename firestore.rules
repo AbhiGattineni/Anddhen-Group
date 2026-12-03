@@ -48,14 +48,16 @@ service cloud.firestore {
                      'collegelist', 'social_links',
                      'stockParameters', 'stockCompanies', 'stockSnapshots',
                      'quizzes', 'quizQuestions', 'questionSubmissions',
-                     'jiraProducts'];
+                     'jiraProducts', 'analyticsConfig'];
     }
 
     // --- User docs: role-change protection (no self-elevation) ---
     //     `cardAccess` (dashboard-card grants, see services/roles/cards.js) is
     //     protected exactly like `role`: admin-or-above writes it, and a user
     //     editing their own profile must leave it untouched — otherwise anyone
-    //     could grant themselves every card.
+    //     could grant themselves every card. `analyticsProjects` (which sites'
+    //     website analytics they may see, see services/analytics/projects.js)
+    //     gets the same protection.
     match /User/{uid} {
       allow read: if signedIn();
 
@@ -64,7 +66,8 @@ service cloud.firestore {
       allow create: if isAdminish()
         || (request.auth.uid == uid
             && request.resource.data.get('role', 'user') == 'user'
-            && request.resource.data.get('cardAccess', []).size() == 0);
+            && request.resource.data.get('cardAccess', []).size() == 0
+            && request.resource.data.get('analyticsProjects', []).size() == 0);
 
       allow update: if
         // Admin/superadmin changing roles or grants, with the superadmin guard:
@@ -79,7 +82,9 @@ service cloud.firestore {
         || (request.auth.uid == uid
             && request.resource.data.get('role', 'user') == resource.data.get('role', 'user')
             && request.resource.data.get('cardAccess', [])
-                 == resource.data.get('cardAccess', []));
+                 == resource.data.get('cardAccess', [])
+            && request.resource.data.get('analyticsProjects', [])
+                 == resource.data.get('analyticsProjects', []));
 
       allow delete: if isAdminish();
     }
