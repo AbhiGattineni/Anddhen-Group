@@ -61,3 +61,22 @@ firebase functions:secrets:set OPENAI_API_KEY --project anddhen
 
 The stocks functions (`searchSymbols`, `stockMetrics`) need no API key — they use
 Yahoo Finance via `yahoo-finance2`.
+
+## Website analytics (`websiteAnalytics`)
+
+Feeds the **Website Analytics** card on the employee dashboard with GA4 numbers for
+Anddhen and Indimitra. One-time setup per site:
+
+1. **Enable the API**: turn on the *Google Analytics Data API* for the `anddhen` Google
+   Cloud project.
+2. **Grant read access**: in Google Analytics → Admin → Property access management, add
+   the functions' runtime service account (by default
+   `<project-number>-compute@developer.gserviceaccount.com`) as a **Viewer** on each
+   site's GA4 property.
+3. **Connect the property**: open the dashboard as an admin; the card asks for the
+   numeric GA4 property ID of any site not yet connected. It is stored in Firestore at
+   `analyticsConfig/properties` (`{ anddhen: '…', indimitra: '…' }`).
+
+Who sees what: admins and above see every site. An employee needs the
+`analytics` card **and** the site ticked under Roles & Access → Card Access (stored
+as `User/{uid}.analyticsProjects`). The function re-checks both before querying GA4.

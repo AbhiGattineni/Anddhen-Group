@@ -418,6 +418,12 @@ export const adminPlates = [
     desc: "Review your team's daily statuses and the tickets they worked on",
   },
   {
+    child: 'Website Analytics',
+    route: 'analytics',
+    icon: 'bi-bar-chart-line',
+    desc: 'Visitors, page views and traffic sources for Anddhen and Indimitra',
+  },
+  {
     child: 'Jira',
     route: 'jira',
     icon: 'bi-kanban',

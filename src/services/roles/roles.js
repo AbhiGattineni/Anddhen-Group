@@ -133,6 +133,7 @@ export async function ensureUserProfile(user) {
       // writes and what firestore.rules judge.
       const stored = data.role || ROLES.USER;
       const cards = data.cardAccess || [];
+      const analyticsProjects = data.analyticsProjects || [];
       // Promote a bootstrap superadmin whose stored role hasn't caught up yet.
       if (bootstrap && stored !== ROLES.SUPERADMIN) {
         try {
@@ -144,9 +145,9 @@ export async function ensureUserProfile(user) {
         } catch (_) {
           /* rules/offline may block the write; client role still applies */
         }
-        return { role: ROLES.SUPERADMIN, cards };
+        return { role: ROLES.SUPERADMIN, cards, analyticsProjects };
       }
-      return { role: stored, cards };
+      return { role: stored, cards, analyticsProjects };
     }
 
     await setDoc(
@@ -192,6 +193,7 @@ export function subscribeUserProfile(user, onChange, onError) {
       onChange({
         role: bootstrap ? ROLES.SUPERADMIN : data.role || ROLES.USER,
         cards: data.cardAccess || [],
+        analyticsProjects: data.analyticsProjects || [],
       });
     },
     err => {

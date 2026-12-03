@@ -10,6 +10,13 @@ import {
   normalizeCards,
   setUserCards,
 } from 'src/services/roles/cards';
+import {
+  ANALYTICS_CARD,
+  ANALYTICS_PROJECTS,
+  normalizeProjects,
+  projectLabel,
+  setUserAnalyticsProjects,
+} from 'src/services/analytics/projects';
 import ConfirmationDialog from 'src/components/organisms/Modal/ConfirmationDialog';
 
 /**
@@ -25,6 +32,9 @@ const AssignCardAccess = () => {
   const [error, setError] = useState(null);
   const [selectedUser, setSelectedUser] = useState(null);
   const [checked, setChecked] = useState([]);
+  // Internal projects whose website analytics this user may see; only saved
+  // alongside the Website Analytics card.
+  const [checkedProjects, setCheckedProjects] = useState([]);
   const [saving, setSaving] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [notice, setNotice] = useState(null);
@@ -70,6 +80,7 @@ const AssignCardAccess = () => {
   // during the post-save reload and would otherwise race the message away.
   useEffect(() => {
     setChecked(target ? normalizeCards(target.cardAccess) : []);
+    setCheckedProjects(target ? normalizeProjects(target.analyticsProjects) : []);
   }, [target]);
 
   if (!canManage) {
@@ -83,9 +94,16 @@ const AssignCardAccess = () => {
   const toggle = key =>
     setChecked(prev => (prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key]));
 
+  const toggleProject = key =>
+    setCheckedProjects(prev => (prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key]));
+
+  const sameSet = (a, b) => a.length === b.length && a.every(key => b.includes(key));
   const saved = normalizeCards(target?.cardAccess);
-  const dirty =
-    !!target && (checked.length !== saved.length || checked.some(key => !saved.includes(key)));
+  const savedProjects = normalizeProjects(target?.analyticsProjects);
+  const analyticsOn = checked.includes(ANALYTICS_CARD);
+  // Without the card, project picks mean nothing — save them as cleared.
+  const nextProjects = analyticsOn ? checkedProjects : [];
+  const dirty = !!target && (!sameSet(checked, saved) || !sameSet(nextProjects, savedProjects));
 
   const save = async () => {
     if (!target) return;
@@ -93,6 +111,9 @@ const AssignCardAccess = () => {
     setError(null);
     try {
       await setUserCards(target.id, checked);
+      if (!sameSet(nextProjects, savedProjects)) {
+        await setUserAnalyticsProjects(target.id, nextProjects);
+      }
       await load();
       // If an admin edited their own grants, refresh this session's context too.
       await refresh();
@@ -217,6 +238,31 @@ const AssignCardAccess = () => {
                           {card.label}
                           <span className="d-block text-muted small">{card.desc}</span>
                         </label>
+                        {card.key === ANALYTICS_CARD && analyticsOn && (
+                          <div className="mt-2 ms-1 p-2 border rounded bg-light">
+                            <div className="small fw-semibold mb-1">Projects they can see</div>
+                            {ANALYTICS_PROJECTS.map(p => (
+                              <div className="form-check form-check-inline" key={p.key}>
+                                <input
+                                  className="form-check-input"
+                                  type="checkbox"
+                                  id={`analytics-${p.key}`}
+                                  checked={checkedProjects.includes(p.key)}
+                                  onChange={() => toggleProject(p.key)}
+                                  disabled={saving}
+                                />
+                                <label className="form-check-label" htmlFor={`analytics-${p.key}`}>
+                                  {p.label}
+                                </label>
+                              </div>
+                            ))}
+                            {checkedProjects.length === 0 && (
+                              <div className="text-warning small mt-1">
+                                Pick at least one project, or the card will be empty.
+                              </div>
+                            )}
+                          </div>
+                        )}
                       </div>
                     </div>
                   ))}
@@ -300,6 +346,12 @@ const AssignCardAccess = () => {
                         {u.grants.map(key => (
                           <span className="badge bg-light text-dark border" key={key}>
                             {cardLabel(key)}
+                            {key === ANALYTICS_CARD &&
+                              ` (${
+                                normalizeProjects(u.analyticsProjects)
+                                  .map(projectLabel)
+                                  .join(', ') || 'no projects'
+                              })`}
                           </span>
                         ))}
                       </div>

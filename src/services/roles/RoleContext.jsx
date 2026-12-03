@@ -20,6 +20,7 @@ import { trace } from './authTrace';
 const RoleContext = createContext({
   role: ROLES.USER,
   cards: [],
+  analyticsProjects: [],
   error: null,
   loading: true,
   refresh: () => {},
@@ -29,6 +30,9 @@ export function RoleProvider({ children }) {
   const { user, loading: authLoading } = useAuth();
   const [role, setRole] = useState(ROLES.USER);
   const [cards, setCards] = useState([]);
+  // Which internal projects' website analytics this person may see (see
+  // services/analytics/projects.js). Only meaningful with the analytics card.
+  const [analyticsProjects, setAnalyticsProjects] = useState([]);
   const [loading, setLoading] = useState(true);
   // Non-null when the role lookup itself failed, as opposed to resolving to a
   // genuine plain `user`. Consumers must not treat this as a denial.
@@ -54,6 +58,7 @@ export function RoleProvider({ children }) {
     if (!u) {
       setRole(ROLES.USER);
       setCards([]);
+      setAnalyticsProjects([]);
       setResolvedFor(null);
       setLoading(false);
       return;
@@ -62,6 +67,7 @@ export function RoleProvider({ children }) {
     const access = await ensureUserProfile(u);
     setRole(access.role);
     setCards(access.cards);
+    setAnalyticsProjects(access.analyticsProjects || []);
     setError(access.error || null);
     setResolvedFor(u.uid);
     setLoading(false);
@@ -78,6 +84,7 @@ export function RoleProvider({ children }) {
           trace('role:signedout');
           setRole(ROLES.USER);
           setCards([]);
+          setAnalyticsProjects([]);
           setError(null);
           setResolvedFor(null);
           setLoading(false);
@@ -98,6 +105,7 @@ export function RoleProvider({ children }) {
       });
       setRole(access.role);
       setCards(access.cards);
+      setAnalyticsProjects(access.analyticsProjects || []);
       setError(access.error || null);
       setResolvedFor(u.uid);
       setLoading(false);
@@ -110,6 +118,7 @@ export function RoleProvider({ children }) {
           if (cancelled) return;
           setRole(next.role);
           setCards(next.cards);
+          setAnalyticsProjects(next.analyticsProjects || []);
           setError(null);
         },
         err => {
@@ -130,6 +139,7 @@ export function RoleProvider({ children }) {
   const value = {
     role,
     cards,
+    analyticsProjects,
     error,
     // The uid these values were resolved for. Consumers hold their own view of
     // who is signed in; comparing against this is the only way to know the role

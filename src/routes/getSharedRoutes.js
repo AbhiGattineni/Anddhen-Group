@@ -18,6 +18,7 @@ import TripSaathiDashboard from 'src/components/SuperAdmin/TripSaathi/TripSaathi
 import Timesheet from 'src/components/SuperAdmin/Timesheet/Timesheet';
 import TeamTimesheets from 'src/components/SuperAdmin/Timesheet/TeamTimesheets';
 import JiraBoard from 'src/components/SuperAdmin/Jira/JiraBoard';
+import WebsiteAnalyticsPage from 'src/components/SuperAdmin/Analytics/WebsiteAnalyticsPage';
 export function getSharedRoutes() {
   return [
     { path: 'transactions', element: <Transaction /> },
@@ -28,6 +29,7 @@ export function getSharedRoutes() {
     { path: 'timesheet', element: <Timesheet /> },
     { path: 'teamtimesheets', element: <TeamTimesheets /> },
     { path: 'jira', element: <JiraBoard /> },
+    { path: 'analytics', element: <WebsiteAnalyticsPage /> },
     { path: 'colleges', element: <Colleges /> },
     { path: 'consultants', element: <Consultants /> },
     { path: 'roleaccess', element: <RolesAndAccess /> },
