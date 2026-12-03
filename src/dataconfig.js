@@ -421,7 +421,7 @@ export const adminPlates = [
     child: 'Website Analytics',
     route: 'analytics',
     icon: 'bi-bar-chart-line',
-    desc: 'Visitors, page views and traffic sources for Anddhen and Indimitra',
+    desc: 'Anddhen & Indimitra visitors, pages and traffic sources',
   },
   {
     child: 'Jira',

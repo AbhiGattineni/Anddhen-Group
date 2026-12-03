@@ -14,7 +14,7 @@
 import { doc, setDoc, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '../connector/firebase';
 import { callFunction } from '../connector/functions';
-import { hasAllCards } from '../roles/cards';
+import { hasAllCards, normalizeCards } from '../roles/cards';
 
 export const ANALYTICS_CARD = 'analytics';
 
@@ -49,6 +49,20 @@ export function visibleProjects(role, projects) {
 export async function setUserAnalyticsProjects(uid, projects) {
   await updateDoc(doc(db, 'User', uid), {
     analyticsProjects: normalizeProjects(projects),
+    updatedAt: serverTimestamp(),
+  });
+}
+
+/**
+ * Grant or revoke the Website Analytics card for one user, together with the
+ * projects they may see, in a single write. Their other card grants are kept.
+ * Revoking the card also clears their projects.
+ */
+export async function setAnalyticsAccess(uid, currentCards, enabled, projects) {
+  const others = normalizeCards(currentCards).filter(key => key !== ANALYTICS_CARD);
+  await updateDoc(doc(db, 'User', uid), {
+    cardAccess: normalizeCards(enabled ? [...others, ANALYTICS_CARD] : others),
+    analyticsProjects: enabled ? normalizeProjects(projects) : [],
     updatedAt: serverTimestamp(),
   });
 }
