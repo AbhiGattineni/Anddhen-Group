@@ -2,7 +2,6 @@
  * Anddhen Cloud Functions — the compute endpoints that can't be Firestore
  * collections. All are Callable (v2) and require an authenticated caller.
  *
- *   aiSuggestions({ prompt })            -> string   (OpenAI, key stays server-side)
  *   parseResume({ fileBase64, filename })-> string   (pdf/docx text extraction)
  *   getDefaultWords()                    -> object   (config doc in Firestore)
  *   setDefaultWords({ data })            -> { ok }   (admin-only)
@@ -12,14 +11,12 @@
  *                                           (GA4 Data API, caller must hold the project)
  *
  * Deploy: from functions/ run `npm i` then `npm run deploy`.
- * Secret (only for aiSuggestions/parseResume-AI): firebase functions:secrets:set OPENAI_API_KEY
  * Stocks functions need NO API key (Yahoo Finance via yahoo-finance2).
  */
 const { onCall, HttpsError } = require('firebase-functions/v2/https');
 // v1 API, needed only for the Auth account-deletion trigger at the bottom of
 // this file; v2 has no equivalent non-blocking onDelete.
 const functionsV1 = require('firebase-functions/v1');
-const { defineSecret } = require('firebase-functions/params');
 const admin = require('firebase-admin');
 const yahooFinance = require('yahoo-finance2').default;
 const { BetaAnalyticsDataClient } = require('@google-analytics/data');
@@ -51,8 +48,6 @@ async function yfRetry(fn, attempts = 3) {
 admin.initializeApp();
 const db = admin.firestore();
 
-const OPENAI_API_KEY = defineSecret('OPENAI_API_KEY');
-
 const CR = 1e7; // absolute currency -> ₹/₹-equivalent crore
 
 function requireAuth(request) {
@@ -60,40 +55,6 @@ function requireAuth(request) {
     throw new HttpsError('unauthenticated', 'Sign-in required.');
   }
 }
-
-/** AI suggestions — replaces the client-side OpenAI call in AISuggestions.jsx.
- *  Contract preserved: takes a prompt, returns the cleaned completion string. */
-exports.aiSuggestions = onCall({ secrets: [OPENAI_API_KEY] }, async request => {
-  requireAuth(request);
-  const prompt = (request.data && request.data.prompt) || '';
-  if (!prompt) throw new HttpsError('invalid-argument', 'prompt is required.');
-
-  const resp = await fetch('https://api.openai.com/v1/chat/completions', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${OPENAI_API_KEY.value()}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      model: 'gpt-3.5-turbo',
-      messages: [{ role: 'user', content: prompt }],
-      max_tokens: 3000,
-      temperature: 0.7,
-    }),
-  });
-
-  if (!resp.ok) {
-    const detail = await resp.text();
-    throw new HttpsError('internal', `OpenAI error: ${resp.status} ${detail}`);
-  }
-
-  const json = await resp.json();
-  return json.choices[0].message.content
-    .trim()
-    .split('\n')
-    .map(line => line.replace(/^-\s*/, ''))
-    .join('\n');
-});
 
 /** Resume text extraction — replaces Django POST /api/parse-resume/.
  *  Client sends the file as base64 (resumes are small); returns extracted text. */
