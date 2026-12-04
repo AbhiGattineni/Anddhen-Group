@@ -7,7 +7,8 @@
  *   setDefaultWords({ data })            -> { ok }   (admin-only)
  *   searchSymbols({ query })             -> { results }        (Yahoo Finance, NO key)
  *   stockMetrics({ ticker, parameters }) -> { values, sector } (Yahoo Finance, NO key)
- *   websiteAnalytics({ project, days })  -> { totals, previous, daily, topPages, topSources }
+ *   websiteAnalytics({ project, days | startDate+endDate, filters, limit })
+ *                                        -> { totals, previous, daily, previousDaily, breakdowns }
  *                                           (GA4 Data API, caller must hold the project)
  *
  * Deploy: from functions/ run `npm i` then `npm run deploy`.
@@ -269,7 +270,6 @@ exports.cleanupUserProfile = functionsV1.auth.user().onDelete(async user => {
   }
 });
 
-
 /* ------------------------------------------------------------------------- *
  * Website analytics (GA4) for the employee-dashboard Analytics card.
  *
@@ -285,7 +285,7 @@ exports.cleanupUserProfile = functionsV1.auth.user().onDelete(async user => {
  * Keep ANALYTICS_PROJECTS in step with src/services/analytics/projects.js.
  * ------------------------------------------------------------------------- */
 const ANALYTICS_PROJECTS = ['anddhen', 'indimitra'];
-const ANALYTICS_RANGES = [7, 28, 90];
+const ANALYTICS_RANGES = [1, 7, 14, 28, 90, 180, 365];
 let gaClient = null;
 const ga = () => {
   if (!gaClient) gaClient = new BetaAnalyticsDataClient();
@@ -338,16 +338,77 @@ function kpiRow(row) {
   return out;
 }
 
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+const isoOf = d => d.toISOString().slice(0, 10);
+const addDays = (iso, n) => {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return isoOf(d);
+};
+
+/** Resolve { days } or { startDate, endDate } into current + previous GA4 ranges. */
+function resolveRanges(data) {
+  const { startDate, endDate } = data || {};
+  if (ISO_DATE.test(startDate || '') && ISO_DATE.test(endDate || '') && startDate <= endDate) {
+    const span =
+      Math.round((new Date(`${endDate}T00:00:00Z`) - new Date(`${startDate}T00:00:00Z`)) / 864e5) +
+      1;
+    if (span > 731) throw new HttpsError('invalid-argument', 'Custom range is limited to 2 years.');
+    return {
+      days: span,
+      current: { startDate, endDate, name: 'current' },
+      previous: {
+        startDate: addDays(startDate, -span),
+        endDate: addDays(startDate, -1),
+        name: 'previous',
+      },
+    };
+  }
+  const days = ANALYTICS_RANGES.includes(Number(data?.days)) ? Number(data.days) : 28;
+  return {
+    days,
+    current: { startDate: `${days}daysAgo`, endDate: 'today', name: 'current' },
+    previous: { startDate: `${days * 2}daysAgo`, endDate: `${days + 1}daysAgo`, name: 'previous' },
+  };
+}
+
+// Client filter key -> GA4 dimension + match type.
+const FILTER_DIMS = {
+  device: ['deviceCategory', 'EXACT'],
+  country: ['country', 'EXACT'],
+  channel: ['sessionDefaultChannelGroup', 'EXACT'],
+  browser: ['browser', 'EXACT'],
+  page: ['pagePath', 'CONTAINS'],
+};
+
+function buildDimensionFilter(filters) {
+  const expressions = Object.entries(FILTER_DIMS)
+    .map(([key, [fieldName, matchType]]) => {
+      const value = String((filters && filters[key]) || '')
+        .trim()
+        .slice(0, 200);
+      if (!value) return null;
+      return {
+        filter: { fieldName, stringFilter: { matchType, value, caseSensitive: false } },
+      };
+    })
+    .filter(Boolean);
+  return expressions.length ? { andGroup: { expressions } } : undefined;
+}
+
+const toIso = ymd => `${ymd.slice(0, 4)}-${ymd.slice(4, 6)}-${ymd.slice(6, 8)}`;
+
 exports.websiteAnalytics = onCall(async request => {
   requireAuth(request);
   const { project } = request.data || {};
-  const days = ANALYTICS_RANGES.includes(Number(request.data?.days))
-    ? Number(request.data.days)
-    : 28;
   if (!ANALYTICS_PROJECTS.includes(project)) {
     throw new HttpsError('invalid-argument', 'Unknown analytics project.');
   }
   await assertAnalyticsAccess(request, project);
+  const { days, current, previous } = resolveRanges(request.data);
+  const limit = Math.min(Math.max(Number(request.data?.limit) || 10, 3), 50);
+  const dimensionFilter = buildDimensionFilter(request.data?.filters);
+  const base = dimensionFilter ? { dimensionFilter } : {};
 
   const cfg = await db.doc('analyticsConfig/properties').get();
   const property = String((cfg.exists && cfg.data()[project]) || '').trim();
@@ -355,53 +416,80 @@ exports.websiteAnalytics = onCall(async request => {
     return { project, days, configured: false };
   }
 
-  const current = { startDate: `${days}daysAgo`, endDate: 'today', name: 'current' };
-  const previous = {
-    startDate: `${days * 2}daysAgo`,
-    endDate: `${days + 1}daysAgo`,
-    name: 'previous',
-  };
   const metrics = KPI_METRICS.map(name => ({ name }));
+  const dailyMetrics = ['activeUsers', 'newUsers', 'sessions', 'screenPageViews'].map(name => ({
+    name,
+  }));
+  const breakdown = (dimension, metric) =>
+    gaReport(property, {
+      ...base,
+      dateRanges: [current],
+      dimensions: [{ name: dimension }],
+      metrics: [{ name: metric }, { name: 'activeUsers' }],
+      orderBys: [{ metric: { metricName: metric }, desc: true }],
+      limit,
+    });
+  const daySeries = range =>
+    gaReport(property, {
+      ...base,
+      dateRanges: [range],
+      dimensions: [{ name: 'date' }],
+      metrics: dailyMetrics,
+      orderBys: [{ dimension: { dimensionName: 'date' } }],
+    });
 
   try {
-    const [cur, prev, daily, pages, sources] = await Promise.all([
-      gaReport(property, { dateRanges: [current], metrics }),
-      gaReport(property, { dateRanges: [previous], metrics }),
-      gaReport(property, {
-        dateRanges: [current],
-        dimensions: [{ name: 'date' }],
-        metrics: [{ name: 'activeUsers' }, { name: 'screenPageViews' }],
-        orderBys: [{ dimension: { dimensionName: 'date' } }],
-      }),
-      gaReport(property, {
-        dateRanges: [current],
-        dimensions: [{ name: 'pagePath' }],
-        metrics: [{ name: 'screenPageViews' }],
-        orderBys: [{ metric: { metricName: 'screenPageViews' }, desc: true }],
-        limit: 6,
-      }),
-      gaReport(property, {
-        dateRanges: [current],
-        dimensions: [{ name: 'sessionDefaultChannelGroup' }],
-        metrics: [{ name: 'sessions' }],
-        orderBys: [{ metric: { metricName: 'sessions' }, desc: true }],
-        limit: 6,
-      }),
+    const [
+      cur,
+      prev,
+      daily,
+      prevDaily,
+      pages,
+      landing,
+      sources,
+      countries,
+      devices,
+      browsers,
+      events,
+    ] = await Promise.all([
+      gaReport(property, { ...base, dateRanges: [current], metrics }),
+      gaReport(property, { ...base, dateRanges: [previous], metrics }),
+      daySeries(current),
+      daySeries(previous),
+      breakdown('pagePath', 'screenPageViews'),
+      breakdown('landingPage', 'sessions'),
+      breakdown('sessionDefaultChannelGroup', 'sessions'),
+      breakdown('country', 'activeUsers'),
+      breakdown('deviceCategory', 'activeUsers'),
+      breakdown('browser', 'activeUsers'),
+      breakdown('eventName', 'eventCount'),
     ]);
+    const toDay = r => ({
+      date: toIso(r.dims[0]),
+      users: r.metrics[0],
+      newUsers: r.metrics[1],
+      sessions: r.metrics[2],
+      views: r.metrics[3],
+    });
+    const rows = (list, labelKey, valueKey) =>
+      list.map(r => ({ [labelKey]: r.dims[0], [valueKey]: r.metrics[0], users: r.metrics[1] }));
     return {
       project,
       days,
       configured: true,
+      filtered: !!dimensionFilter,
       totals: kpiRow(cur[0]),
       previous: kpiRow(prev[0]),
       // GA4 returns YYYYMMDD; hand the client ISO dates.
-      daily: daily.map(r => ({
-        date: `${r.dims[0].slice(0, 4)}-${r.dims[0].slice(4, 6)}-${r.dims[0].slice(6, 8)}`,
-        users: r.metrics[0],
-        views: r.metrics[1],
-      })),
-      topPages: pages.map(r => ({ path: r.dims[0], views: r.metrics[0] })),
-      topSources: sources.map(r => ({ channel: r.dims[0], sessions: r.metrics[0] })),
+      daily: daily.map(toDay),
+      previousDaily: prevDaily.map(toDay),
+      topPages: rows(pages, 'path', 'views'),
+      landingPages: rows(landing, 'path', 'sessions'),
+      topSources: rows(sources, 'channel', 'sessions'),
+      countries: rows(countries, 'country', 'users'),
+      devices: rows(devices, 'device', 'users'),
+      browsers: rows(browsers, 'browser', 'users'),
+      events: rows(events, 'event', 'count'),
     };
   } catch (e) {
     console.error(`websiteAnalytics(${project}) failed:`, e);

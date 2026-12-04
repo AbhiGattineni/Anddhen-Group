@@ -23,7 +23,7 @@ export const ANALYTICS_PROJECTS = [
   { key: 'indimitra', label: 'Indimitra', url: 'https://indimitra.com' },
 ];
 
-export const ANALYTICS_RANGES = [7, 28, 90];
+export const ANALYTICS_RANGES = [1, 7, 14, 28, 90, 180, 365];
 
 const PROJECT_KEYS = ANALYTICS_PROJECTS.map(p => p.key);
 
@@ -76,7 +76,11 @@ export async function setProjectProperty(project, propertyId) {
   );
 }
 
-/** Fetch a project's report: { configured, totals, previous, daily, topPages, topSources }. */
-export function fetchWebsiteAnalytics(project, days) {
-  return callFunction('websiteAnalytics', { project, days });
+/**
+ * Fetch a project's report. `range` is either { days } or { startDate, endDate }
+ * (YYYY-MM-DD); `filters` may hold device/country/channel/browser/page.
+ */
+export function fetchWebsiteAnalytics(project, range, filters = {}, limit = 10) {
+  const r = typeof range === 'number' ? { days: range } : range || {};
+  return callFunction('websiteAnalytics', { project, ...r, filters, limit });
 }

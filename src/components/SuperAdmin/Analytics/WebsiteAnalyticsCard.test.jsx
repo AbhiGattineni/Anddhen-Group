@@ -61,7 +61,10 @@ const roleWith = (role, analyticsProjects) =>
     isAtLeast: r => ['admin', 'superadmin'].includes(role) || r === 'employee',
   });
 
-beforeEach(() => fetchWebsiteAnalytics.mockReset());
+beforeEach(() => {
+  fetchWebsiteAnalytics.mockReset();
+  localStorage.clear();
+});
 
 it('shows only the projects an employee was assigned', async () => {
   roleWith('employee', ['indimitra']);
@@ -71,7 +74,7 @@ it('shows only the projects an employee was assigned', async () => {
   expect(screen.getByRole('button', { name: 'Indimitra' })).toBeInTheDocument();
   expect(await screen.findByText('1,200')).toBeInTheDocument();
   expect(screen.getByText('/services')).toBeInTheDocument();
-  expect(fetchWebsiteAnalytics).toHaveBeenCalledWith('indimitra', 28);
+  expect(fetchWebsiteAnalytics).toHaveBeenCalledWith('indimitra', 28, {}, 10);
 });
 
 it('tells an unassigned employee to ask for projects', () => {
@@ -88,7 +91,22 @@ it('lets admins switch projects and ranges', async () => {
   await screen.findByText('1,200');
   fireEvent.click(screen.getByRole('button', { name: 'Indimitra' }));
   fireEvent.change(screen.getByLabelText('Date range'), { target: { value: '7' } });
-  await waitFor(() => expect(fetchWebsiteAnalytics).toHaveBeenCalledWith('indimitra', 7));
+  await waitFor(() => expect(fetchWebsiteAnalytics).toHaveBeenCalledWith('indimitra', 7, {}, 10));
+});
+
+it('applies a filter when a breakdown row is clicked', async () => {
+  roleWith('admin', []);
+  fetchWebsiteAnalytics.mockResolvedValue(report);
+  renderCard();
+  fireEvent.click(await screen.findByText('Organic Search'));
+  await waitFor(() =>
+    expect(fetchWebsiteAnalytics).toHaveBeenCalledWith(
+      'anddhen',
+      28,
+      { channel: 'Organic Search' },
+      10
+    )
+  );
 });
 
 it('offers admins a property-ID field when a project is not connected', async () => {
