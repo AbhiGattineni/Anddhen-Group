@@ -1,96 +1,132 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
+import { SITE_SUBSIDIARIES } from './siteNav';
+import './SiteChrome.css';
 
+const SOCIALS = [
+  { icon: 'bi-facebook', label: 'Facebook' },
+  { icon: 'bi-linkedin', label: 'LinkedIn' },
+  { icon: 'bi-github', label: 'GitHub' },
+  { icon: 'bi-twitter-x', label: 'X (Twitter)' },
+  { icon: 'bi-instagram', label: 'Instagram' },
+  { icon: 'bi-youtube', label: 'YouTube' },
+];
+
+/**
+ * Site footer, matching the subsidiary pages: deep slate surface with the
+ * blue → cyan → indigo accent line, icon tiles and the same type scale.
+ */
 function Footer() {
+  const year = new Date().getFullYear();
+
   return (
-    <section className="section footer bg-dark text-white">
-      <div className="container">
-        <div className="row">
-          <div className="col-md-4">
-            <h6>Company Information</h6>
-            <hr />
-            <p className="text-white">
+    <footer className="ag-footer">
+      <div className="ag-footer-glow" aria-hidden="true"></div>
+      <div className="container position-relative">
+        <div className="row g-4">
+          <div className="col-lg-3">
+            <Link to="/" className="ag-brand ag-brand-light" aria-label="Anddhen Group home">
+              <span className="ag-brand-mark" aria-hidden="true">
+                A
+              </span>
+              <span className="ag-brand-text">
+                Anddhen <span className="ag-gradient-text">Group</span>
+              </span>
+            </Link>
+            <p className="ag-footer-about">
               Anddhen is a conglomerate specializing in consulting, travel, marketing, philanthropy,
               and software services. We provide top-notch consultancy and implementation expertise
               to enhance the value of your business.
-              {/* Anddhen is a conglomerate specializing in consulting, trading, travel, marketing, */}
             </p>
-            <div className="socials">
-              <a href="/">
-                <i className="bi bi-facebook"></i>
-              </a>
-              <a href="/">
-                <i className="bi bi-linkedin"></i>
-              </a>
-              <a href="/">
-                <i className="bi bi-github"></i>
-              </a>
-              <a href="/">
-                <i className="bi bi-twitter"></i>
-              </a>
-              <a href="/">
-                <i className="bi bi-instagram"></i>
-              </a>
-              <a href="/">
-                <i className="bi bi-youtube"></i>
-              </a>
+            <div className="ag-socials">
+              {SOCIALS.map(s => (
+                <a key={s.icon} href="/" aria-label={s.label} className="ag-social">
+                  <i className={`bi ${s.icon}`}></i>
+                </a>
+              ))}
             </div>
           </div>
-          <div className="col-md-4">
-            <h6>Quick Links</h6>
-            <hr />
-            <div>
-              <Link to="/">Home</Link>
-            </div>
-            <div>
-              <Link to="/about">About</Link>
-            </div>
-            <div>
-              <Link to="/contact">Contact</Link>
-            </div>
-            <h6 className="mt-3">Legal</h6>
-            <hr />
-            <div>
-              <Link to="/privacypolicy">Privacy Policy</Link>
-            </div>
-            <div>
-              <Link to="/t-and-c">Terms & Conditions</Link>
-            </div>
-            <div>
-              <Link to="/refundpolicy">Refund Policy</Link>
-            </div>
+
+          <div className="col-6 col-lg-3">
+            <h6 className="ag-footer-title">Subsidiaries</h6>
+            <ul className="ag-footer-links">
+              {SITE_SUBSIDIARIES.map(s => (
+                <li key={s.to}>
+                  <Link to={s.to}>
+                    <i className={`bi ${s.icon}`}></i>
+                    {s.short}
+                  </Link>
+                </li>
+              ))}
+            </ul>
           </div>
-          <div className="col-md-4">
-            <h6>Contact Information</h6>
-            <hr />
-            <div>
-              <p className="text-white mb-1">
-                <i className="bi bi-geo-alt-fill me-3"></i>Jaggaiahpet, Andhra Pradesh, India
-              </p>
-            </div>
-            <div>
-              <p className="text-white mb-1">
-                <i className="bi bi-telephone-fill me-3"></i>+91 91107 36115
-              </p>
-            </div>
-            <div>
-              <p className="text-white mb-1">
-                <i className="bi bi-envelope me-3"></i>
-                anddhenconsulting@gmail.com
-              </p>
-            </div>
-            {/* <div>
-              <a
-                className="fw-bolder text-decoration-underline badge bg-warning"
-                href="https://abhishekgattineni.com/"
-              >
-                Developed by Abhishek Gattineni
-              </a>
-            </div> */}
+
+          <div className="col-6 col-lg-2">
+            <h6 className="ag-footer-title">Company</h6>
+            <ul className="ag-footer-links">
+              <li>
+                <Link to="/">Home</Link>
+              </li>
+              <li>
+                <Link to="/about">About</Link>
+              </li>
+              <li>
+                <Link to="/contact">Contact</Link>
+              </li>
+            </ul>
+            <h6 className="ag-footer-title mt-4">Legal</h6>
+            <ul className="ag-footer-links">
+              <li>
+                <Link to="/privacypolicy">Privacy Policy</Link>
+              </li>
+              <li>
+                <Link to="/t-and-c">Terms &amp; Conditions</Link>
+              </li>
+              <li>
+                <Link to="/refundpolicy">Refund Policy</Link>
+              </li>
+            </ul>
+          </div>
+
+          <div className="col-12 col-lg-4">
+            <h6 className="ag-footer-title">Get in touch</h6>
+            <ul className="ag-footer-contact">
+              <li>
+                <span className="ag-icon-tile ag-icon-tile-dark">
+                  <i className="bi bi-geo-alt"></i>
+                </span>
+                <span>Jaggaiahpet, Andhra Pradesh, India</span>
+              </li>
+              <li>
+                <span className="ag-icon-tile ag-icon-tile-dark">
+                  <i className="bi bi-telephone"></i>
+                </span>
+                <a href="tel:+919110736115">+91 91107 36115</a>
+              </li>
+              <li>
+                <span className="ag-icon-tile ag-icon-tile-dark">
+                  <i className="bi bi-envelope"></i>
+                </span>
+                <a href="mailto:anddhenconsulting@gmail.com">anddhenconsulting@gmail.com</a>
+              </li>
+            </ul>
+            <Link to="/contact" className="ag-btn ag-btn-primary mt-2">
+              Contact us
+              <i className="bi bi-arrow-right"></i>
+            </Link>
           </div>
         </div>
+
+        <div className="ag-footer-bottom">
+          <span>© {year} Anddhen Group. All rights reserved.</span>
+          <span className="ag-footer-bottom-links">
+            <Link to="/privacypolicy">Privacy</Link>
+            <Link to="/t-and-c">Terms</Link>
+            <Link to="/refundpolicy">Refunds</Link>
+          </span>
+        </div>
       </div>
-    </section>
+    </footer>
   );
 }
 
