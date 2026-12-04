@@ -16,6 +16,7 @@ jest.mock('src/services/analytics/projects', () => ({
 // ResponsiveContainer measures nothing in jsdom; the chart itself isn't under test.
 jest.mock('recharts', () => {
   const actual = jest.requireActual('recharts');
+  // eslint-disable-next-line react/prop-types
   return { ...actual, ResponsiveContainer: ({ children }) => <div>{children}</div> };
 });
 

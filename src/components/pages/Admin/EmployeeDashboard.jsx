@@ -6,8 +6,6 @@ import HappinessIndex from './HappinessIndex';
 import { useRole } from 'src/services/roles/RoleContext';
 import { visibleCards } from 'src/services/roles/cards';
 import { ROLE_LABELS } from 'src/services/roles/roles';
-import { ANALYTICS_CARD } from 'src/services/analytics/projects';
-import WebsiteAnalyticsCard from 'src/components/SuperAdmin/Analytics/WebsiteAnalyticsCard';
 import './Dashboard.css';
 
 /**
@@ -20,7 +18,7 @@ import './Dashboard.css';
  * feature's form with everything else pushed below the fold.
  */
 export const EmployeeDashboard = () => {
-  const { role, cards, canAccessCard } = useRole();
+  const { role, cards } = useRole();
   const [search, setSearch] = useState('');
 
   // Only for the happiness prompt below — the status data itself now lives with
@@ -29,23 +27,17 @@ export const EmployeeDashboard = () => {
   const [openHappinessDialog, setOpenHappinessDialog] = useState(true);
 
   const myPlates = useMemo(() => visibleCards(role, cards), [role, cards]);
-  // Website Analytics renders inline as a panel rather than as a link tile, so
-  // it's dropped from the grid below to avoid showing it twice.
-  const showAnalytics = canAccessCard(ANALYTICS_CARD);
 
   const searchedPlates = useMemo(() => {
     const query = search.trim().toLowerCase();
-    const gridPlates = showAnalytics
-      ? myPlates.filter(plate => plate.route !== ANALYTICS_CARD)
-      : myPlates;
-    if (!query) return gridPlates;
-    return gridPlates.filter(
+    if (!query) return myPlates;
+    return myPlates.filter(
       plate =>
         plate.child.toLowerCase().includes(query) ||
         plate.route.toLowerCase().includes(query) ||
         (plate.desc || '').toLowerCase().includes(query)
     );
-  }, [myPlates, search, showAnalytics]);
+  }, [myPlates, search]);
 
   return (
     <div className="dash-wrap container-fluid px-3 px-md-5">
@@ -78,14 +70,12 @@ export const EmployeeDashboard = () => {
         )}
       </div>
 
-      {showAnalytics && <WebsiteAnalyticsCard showOpenLink />}
-
       {myPlates.length === 0 ? (
         <div className="dash-empty">
           No sections have been assigned to you yet. Ask a Super Admin to grant you access under
           Roles &amp; Access → Card Access.
         </div>
-      ) : showAnalytics && myPlates.length === 1 ? null : (
+      ) : (
         <AssignCards adminPlates={searchedPlates} />
       )}
     </div>

@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import PropTypes from 'prop-types';
-import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from 'react-query';
 import {
   CartesianGrid,
@@ -181,7 +180,7 @@ NotConnected.propTypes = {
  * (Roles & Access → Card Access). Admins see every project. Numbers come from
  * GA4 through the `websiteAnalytics` Cloud Function, which re-checks access.
  */
-const WebsiteAnalyticsCard = ({ showOpenLink }) => {
+const WebsiteAnalyticsCard = () => {
   const { role, analyticsProjects, isAtLeast } = useRole();
   const projects = useMemo(
     () => visibleProjects(role, analyticsProjects),
@@ -247,19 +246,14 @@ const WebsiteAnalyticsCard = ({ showOpenLink }) => {
                 </option>
               ))}
             </select>
-            {showOpenLink && (
-              <Link to="analytics" className="btn btn-sm btn-link" title="Open full page">
-                <i className="bi bi-arrows-angle-expand"></i>
-              </Link>
-            )}
           </div>
         )}
       </div>
 
       {projects.length === 0 ? (
         <div className="wa-empty">
-          No projects have been assigned to you yet. Ask a Super Admin to pick your projects under
-          Roles &amp; Access → Card Access.
+          No projects have been assigned to you yet. Ask an admin to pick your projects on the
+          Access tab on this card.
         </div>
       ) : isLoading ? (
         <div className="wa-empty">
@@ -353,10 +347,6 @@ const WebsiteAnalyticsCard = ({ showOpenLink }) => {
       ) : null}
     </section>
   );
-};
-
-WebsiteAnalyticsCard.propTypes = {
-  showOpenLink: PropTypes.bool,
 };
 
 export default WebsiteAnalyticsCard;
