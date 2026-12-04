@@ -425,7 +425,10 @@ exports.websiteAnalytics = onCall(async request => {
       ...base,
       dateRanges: [current],
       dimensions: [{ name: dimension }],
-      metrics: [{ name: metric }, { name: 'activeUsers' }],
+      // GA4 rejects a request that names the same metric twice, so only add
+      // the users column when it isn't already the ranking metric.
+      metrics:
+        metric === 'activeUsers' ? [{ name: metric }] : [{ name: metric }, { name: 'activeUsers' }],
       orderBys: [{ metric: { metricName: metric }, desc: true }],
       limit,
     });
@@ -472,7 +475,12 @@ exports.websiteAnalytics = onCall(async request => {
       views: r.metrics[3],
     });
     const rows = (list, labelKey, valueKey) =>
-      list.map(r => ({ [labelKey]: r.dims[0], [valueKey]: r.metrics[0], users: r.metrics[1] }));
+      list.map(r => ({
+        [labelKey]: r.dims[0],
+        [valueKey]: r.metrics[0],
+        // Breakdowns ranked by activeUsers carry a single metric column.
+        users: r.metrics.length > 1 ? r.metrics[1] : r.metrics[0],
+      }));
     return {
       project,
       days,
@@ -494,12 +502,33 @@ exports.websiteAnalytics = onCall(async request => {
   } catch (e) {
     console.error(`websiteAnalytics(${project}) failed:`, e);
     const msg = String((e && e.message) || e);
+    if (
+      /has not been used in project|SERVICE_DISABLED|API has not been used|it is disabled/i.test(
+        msg
+      )
+    ) {
+      throw new HttpsError(
+        'failed-precondition',
+        'The Google Analytics Data API is not enabled for this Google Cloud project yet.'
+      );
+    }
     if (/PERMISSION_DENIED|does not have sufficient permissions/i.test(msg)) {
       throw new HttpsError(
         'failed-precondition',
         'The analytics service account has no access to this GA4 property yet. Add it as a Viewer in Google Analytics.'
       );
     }
-    throw new HttpsError('internal', 'Could not load analytics from Google Analytics.');
+    if (/NOT_FOUND|property.*not found/i.test(msg)) {
+      throw new HttpsError(
+        'failed-precondition',
+        `GA4 property ${property} was not found. Check the property ID saved for ${project}.`
+      );
+    }
+    // Pass Google's own reason through (it names the bad metric, filter or
+    // quota), so the card says what's wrong instead of a bare INTERNAL.
+    throw new HttpsError(
+      'internal',
+      `Google Analytics rejected the request: ${msg.replace(/^\d+\s+[A-Z_]+:\s*/, '').slice(0, 300)}`
+    );
   }
 });
