@@ -45,7 +45,7 @@ function About() {
                   fontWeight: 700,
                   lineHeight: 1.1,
                   mb: 2.5,
-                  color: '#1a1a1a',
+                  color: 'var(--ag-ink)',
                   letterSpacing: '-0.03em',
                 }}
               >
@@ -63,7 +63,7 @@ function About() {
                     sx={{
                       fontSize: { xs: '1.25rem', md: '1.5rem' },
                       fontWeight: 600,
-                      color: '#1a1a1a',
+                      color: 'var(--ag-ink)',
                       mb: 2.5,
                       textAlign: 'center',
                     }}
@@ -76,7 +76,7 @@ function About() {
                     sx={{
                       fontSize: { xs: '1rem', md: '1.125rem' },
                       lineHeight: 1.9,
-                      color: '#4a5568',
+                      color: 'var(--ag-ink-2)',
                       mb: 3,
                       textAlign: 'justify',
                     }}
@@ -92,7 +92,7 @@ function About() {
                     sx={{
                       fontSize: { xs: '1rem', md: '1.125rem' },
                       lineHeight: 1.9,
-                      color: '#4a5568',
+                      color: 'var(--ag-ink-2)',
                       textAlign: 'justify',
                     }}
                   >
@@ -119,7 +119,7 @@ function About() {
               sx={{
                 fontSize: { xs: '2rem', sm: '2.5rem', md: '2.75rem' },
                 fontWeight: 700,
-                color: '#1a1a1a',
+                color: 'var(--ag-ink)',
                 mb: 2,
                 letterSpacing: '-0.03em',
               }}
@@ -143,7 +143,7 @@ function About() {
                 <Box
                   sx={{
                     fontSize: '2.5rem',
-                    color: '#3b82f6',
+                    color: 'var(--ag-navy-700)',
                     mb: 1.5,
                   }}
                 >
@@ -153,7 +153,7 @@ function About() {
                   variant="h5"
                   sx={{
                     fontWeight: 600,
-                    color: '#1a1a1a',
+                    color: 'var(--ag-ink)',
                     mb: 1.5,
                     fontSize: '1.35rem',
                   }}
@@ -163,7 +163,7 @@ function About() {
                 <Typography
                   variant="body1"
                   sx={{
-                    color: '#4a5568',
+                    color: 'var(--ag-ink-2)',
                     lineHeight: 1.7,
                     fontSize: { xs: '0.95rem', md: '1rem' },
                   }}
@@ -190,7 +190,7 @@ function About() {
                 <Box
                   sx={{
                     fontSize: '2.5rem',
-                    color: '#3b82f6',
+                    color: 'var(--ag-navy-700)',
                     mb: 1.5,
                   }}
                 >
@@ -200,7 +200,7 @@ function About() {
                   variant="h5"
                   sx={{
                     fontWeight: 600,
-                    color: '#1a1a1a',
+                    color: 'var(--ag-ink)',
                     mb: 1.5,
                     fontSize: '1.35rem',
                   }}
@@ -210,7 +210,7 @@ function About() {
                 <Typography
                   variant="body1"
                   sx={{
-                    color: '#4a5568',
+                    color: 'var(--ag-ink-2)',
                     lineHeight: 1.7,
                     fontSize: { xs: '0.95rem', md: '1rem' },
                   }}
@@ -238,7 +238,7 @@ function About() {
                 <Box
                   sx={{
                     fontSize: '2.5rem',
-                    color: '#3b82f6',
+                    color: 'var(--ag-navy-700)',
                     mb: 1.5,
                   }}
                 >
@@ -248,7 +248,7 @@ function About() {
                   variant="h5"
                   sx={{
                     fontWeight: 600,
-                    color: '#1a1a1a',
+                    color: 'var(--ag-ink)',
                     mb: 1.5,
                     fontSize: '1.35rem',
                   }}
@@ -260,7 +260,7 @@ function About() {
                     <Box key={index} sx={{ display: 'flex', gap: 1.5, alignItems: 'flex-start' }}>
                       <Box
                         sx={{
-                          color: '#3b82f6',
+                          color: 'var(--ag-navy-700)',
                           mt: 0.5,
                           fontSize: '1rem',
                         }}
@@ -272,7 +272,7 @@ function About() {
                           variant="body2"
                           sx={{
                             fontWeight: 600,
-                            color: '#1a1a1a',
+                            color: 'var(--ag-ink)',
                             mb: 0.5,
                             fontSize: '0.9rem',
                           }}
@@ -282,7 +282,7 @@ function About() {
                         <Typography
                           variant="body2"
                           sx={{
-                            color: '#4a5568',
+                            color: 'var(--ag-ink-2)',
                             lineHeight: 1.6,
                             fontSize: '0.85rem',
                           }}

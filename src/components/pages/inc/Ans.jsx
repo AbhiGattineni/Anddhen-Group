@@ -83,7 +83,7 @@ export const Ans = () => {
                   fontWeight: 700,
                   lineHeight: 1.1,
                   mb: 2.5,
-                  color: '#1a1a1a',
+                  color: 'var(--ag-ink)',
                   letterSpacing: '-0.03em',
                 }}
               >
@@ -166,7 +166,7 @@ export const Ans = () => {
                   top: '50%',
                   transform: 'translateY(-50%)',
                   bgcolor: 'rgba(255, 255, 255, 0.9)',
-                  color: '#1a1a1a',
+                  color: 'var(--ag-ink)',
                   '&:hover': {
                     bgcolor: 'rgba(255, 255, 255, 1)',
                   },
@@ -183,7 +183,7 @@ export const Ans = () => {
                   top: '50%',
                   transform: 'translateY(-50%)',
                   bgcolor: 'rgba(255, 255, 255, 0.9)',
-                  color: '#1a1a1a',
+                  color: 'var(--ag-ink)',
                   '&:hover': {
                     bgcolor: 'rgba(255, 255, 255, 1)',
                   },
@@ -242,7 +242,7 @@ export const Ans = () => {
                 sx={{
                   fontSize: { xs: '1rem', md: '1.125rem' },
                   lineHeight: 1.9,
-                  color: '#4a5568',
+                  color: 'var(--ag-ink-2)',
                   textAlign: 'justify',
                   mb: 2,
                 }}
@@ -259,7 +259,7 @@ export const Ans = () => {
                 sx={{
                   fontSize: { xs: '1rem', md: '1.125rem' },
                   lineHeight: 1.9,
-                  color: '#4a5568',
+                  color: 'var(--ag-ink-2)',
                   textAlign: 'justify',
                 }}
               >
@@ -282,7 +282,7 @@ export const Ans = () => {
               sx={{
                 fontSize: { xs: '2rem', sm: '2.5rem', md: '2.75rem' },
                 fontWeight: 700,
-                color: '#1a1a1a',
+                color: 'var(--ag-ink)',
                 mb: 2,
                 letterSpacing: '-0.03em',
               }}
@@ -311,13 +311,13 @@ export const Ans = () => {
                           width: '60px',
                           height: '60px',
                           borderRadius: '50%',
-                          bgcolor: '#ffc107',
+                          bgcolor: 'var(--ag-navy-700)',
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'center',
                           mx: 'auto',
                           mb: 3,
-                          color: '#1a1a1a',
+                          color: '#ffffff',
                           fontSize: '2rem',
                         }}
                       >
@@ -327,7 +327,7 @@ export const Ans = () => {
                         variant="h5"
                         sx={{
                           fontWeight: 700,
-                          color: '#1a1a1a',
+                          color: 'var(--ag-ink)',
                           mb: 2,
                           fontSize: '1.5rem',
                         }}
@@ -337,7 +337,7 @@ export const Ans = () => {
                       <Typography
                         variant="body2"
                         sx={{
-                          color: '#666',
+                          color: 'var(--ag-ink-2)',
                           lineHeight: 1.7,
                           fontSize: '1rem',
                         }}

@@ -62,7 +62,7 @@ export const Acs = () => {
                     fontWeight: 700,
                     lineHeight: 1.1,
                     mb: 2.5,
-                    color: '#1a1a1a',
+                    color: 'var(--ag-ink)',
                     letterSpacing: '-0.03em',
                   }}
                 >
@@ -73,7 +73,7 @@ export const Acs = () => {
                   variant="h6"
                   sx={{
                     fontSize: { xs: '0.95rem', md: '1.1rem' },
-                    color: '#666',
+                    color: 'var(--ag-ink-2)',
                     lineHeight: 1.7,
                     maxWidth: '800px',
                     mx: 'auto',
@@ -132,12 +132,12 @@ export const Acs = () => {
                           variant="h6"
                           sx={{
                             fontWeight: 600,
-                            color: '#1a1a1a',
+                            color: 'var(--ag-ink)',
                             mb: 1.5,
                             fontSize: '1.25rem',
                             transition: 'all 0.3s ease',
                             '&:hover': {
-                              color: '#3b82f6',
+                              color: 'var(--ag-navy-700)',
                             },
                           }}
                         >
@@ -146,7 +146,7 @@ export const Acs = () => {
                         <Typography
                           variant="body2"
                           sx={{
-                            color: '#666',
+                            color: 'var(--ag-ink-2)',
                             lineHeight: 1.6,
                             fontSize: { xs: '0.9rem', md: '0.95rem' },
                           }}
@@ -171,7 +171,7 @@ export const Acs = () => {
                 sx={{
                   fontSize: { xs: '1.75rem', sm: '2.25rem', md: '2.5rem' },
                   fontWeight: 700,
-                  color: '#1a1a1a',
+                  color: 'var(--ag-ink)',
                   mb: 2,
                   letterSpacing: '-0.03em',
                 }}
@@ -218,7 +218,7 @@ export const Acs = () => {
                     backdropFilter: 'blur(10px)',
                   }}
                 >
-                  <Email sx={{ fontSize: '2rem', color: '#3b82f6', mb: 1.5 }} />
+                  <Email sx={{ fontSize: '2rem', color: 'var(--ag-navy-700)', mb: 1.5 }} />
                   <Typography
                     variant="body1"
                     component="a"
@@ -229,7 +229,7 @@ export const Acs = () => {
                       fontWeight: 600,
                       fontSize: { xs: '0.95rem', md: '1rem' },
                       '&:hover': {
-                        color: '#3b82f6',
+                        color: 'var(--ag-navy-700)',
                       },
                     }}
                   >
@@ -250,7 +250,7 @@ export const Acs = () => {
                     backdropFilter: 'blur(10px)',
                   }}
                 >
-                  <Phone sx={{ fontSize: '2rem', color: '#3b82f6', mb: 1.5 }} />
+                  <Phone sx={{ fontSize: '2rem', color: 'var(--ag-navy-700)', mb: 1.5 }} />
                   <Typography
                     variant="body1"
                     sx={{

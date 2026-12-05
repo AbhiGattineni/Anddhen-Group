@@ -14,18 +14,9 @@ import router from './routes/routes';
 import { HelmetProvider } from 'react-helmet-async';
 import { DataProviderProvider } from './services/connector/ProviderContext';
 import { RoleProvider } from './services/roles/RoleContext';
-import { ThemeProvider, createTheme } from '@mui/material/styles';
-
-// The MUI-based pages (subsidiaries, home) default to Roboto, which was never
-// loaded, so they fell back to Arial while the rest of the site used the
-// system font. Inter (loaded in public/index.html) is now the one typeface for
-// the MUI pages, Bootstrap pages and the navbar/footer.
-const muiTheme = createTheme({
-  typography: {
-    fontFamily:
-      "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif",
-  },
-});
+import { ThemeProvider } from '@mui/material/styles';
+import { dashboardTheme } from './theme/siteThemes';
+import './styles/brand.css';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -48,7 +39,7 @@ const App = (
       <QueryClientProvider client={queryClient}>
         <DataProviderProvider>
           <RoleProvider>
-            <ThemeProvider theme={muiTheme}>
+            <ThemeProvider theme={dashboardTheme}>
               <RouterProvider router={router} />
             </ThemeProvider>
             <a

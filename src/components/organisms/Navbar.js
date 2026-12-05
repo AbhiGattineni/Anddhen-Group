@@ -119,7 +119,8 @@ function Navbar() {
             A
           </span>
           <span className="ag-brand-text">
-            Anddhen <span className="ag-gradient-text">Group</span>
+            <span className="ag-brand-name">Anddhen</span>
+            <span className="ag-brand-sub">Group</span>
           </span>
         </Link>
 
@@ -149,8 +150,8 @@ function Navbar() {
             {subsOpen && (
               <div className="ag-mega" role="menu">
                 <div className="ag-mega-head">
-                  <span className="ag-eyebrow">Our subsidiaries</span>
-                  <span className="ag-mega-sub">Seven businesses, one group</span>
+                  <span className="ag-eyebrow">Our businesses</span>
+                  <span className="ag-mega-sub">Seven businesses, one standard</span>
                 </div>
                 <div className="ag-mega-grid">
                   {SITE_SUBSIDIARIES.map(s => (

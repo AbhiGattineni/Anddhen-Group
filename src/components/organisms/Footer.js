@@ -30,13 +30,14 @@ function Footer() {
                 A
               </span>
               <span className="ag-brand-text">
-                Anddhen <span className="ag-gradient-text">Group</span>
+                <span className="ag-brand-name">Anddhen</span>
+                <span className="ag-brand-sub">Group</span>
               </span>
             </Link>
             <p className="ag-footer-about">
-              Anddhen is a conglomerate specializing in consulting, travel, marketing, philanthropy,
-              and software services. We provide top-notch consultancy and implementation expertise
-              to enhance the value of your business.
+              Anddhen Group is a diversified parent company building and operating businesses in
+              consulting, software, marketing, travel, investment, NRI services and philanthropy,
+              with one standard of care across all of them.
             </p>
             <div className="ag-socials">
               {SOCIALS.map(s => (
@@ -48,7 +49,7 @@ function Footer() {
           </div>
 
           <div className="col-6 col-lg-3">
-            <h6 className="ag-footer-title">Subsidiaries</h6>
+            <h6 className="ag-footer-title">Our businesses</h6>
             <ul className="ag-footer-links">
               {SITE_SUBSIDIARIES.map(s => (
                 <li key={s.to}>
@@ -89,7 +90,7 @@ function Footer() {
           </div>
 
           <div className="col-12 col-lg-4">
-            <h6 className="ag-footer-title">Get in touch</h6>
+            <h6 className="ag-footer-title">Head office</h6>
             <ul className="ag-footer-contact">
               <li>
                 <span className="ag-icon-tile ag-icon-tile-dark">

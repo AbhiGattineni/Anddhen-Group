@@ -219,7 +219,7 @@ function Contact() {
                   fontWeight: 700,
                   lineHeight: 1.1,
                   mb: 2.5,
-                  color: '#1a1a1a',
+                  color: 'var(--ag-ink)',
                   letterSpacing: '-0.03em',
                 }}
               >
@@ -229,7 +229,7 @@ function Contact() {
                 variant="h6"
                 sx={{
                   fontSize: { xs: '0.95rem', md: '1.1rem' },
-                  color: '#666',
+                  color: 'var(--ag-ink-2)',
                   lineHeight: 1.7,
                   maxWidth: '700px',
                   mx: 'auto',
@@ -257,7 +257,7 @@ function Contact() {
                       variant="h5"
                       sx={{
                         fontWeight: 600,
-                        color: '#1a1a1a',
+                        color: 'var(--ag-ink)',
                         mb: 3,
                         textAlign: 'center',
                         fontSize: { xs: '1.35rem', md: '1.5rem' },

@@ -87,11 +87,13 @@ const Home = () => {
                       mb: 2.5,
                       px: 2,
                       py: 2.5,
-                      fontSize: { xs: '0.85rem', md: '0.9rem' },
-                      fontWeight: 600,
-                      bgcolor: '#3b82f6',
-                      color: 'white',
-                      '&:hover': { bgcolor: '#6366f1' },
+                      fontWeight: 700,
+                      bgcolor: 'var(--ag-gold-100)',
+                      color: 'var(--ag-gold-600)',
+                      border: '1px solid rgba(184, 146, 90, 0.35)',
+                      letterSpacing: '0.12em',
+                      textTransform: 'uppercase',
+                      fontSize: { xs: '0.7rem', md: '0.72rem' },
                     }}
                   />
                   <Typography
@@ -113,7 +115,7 @@ const Home = () => {
                     variant="h6"
                     sx={{
                       fontSize: { xs: '0.95rem', md: '1.1rem' },
-                      color: '#666',
+                      color: 'var(--ag-ink-2)',
                       lineHeight: 1.7,
                       mb: 3.5,
                       maxWidth: '90%',
@@ -179,7 +181,7 @@ const Home = () => {
                       <Box
                         sx={{
                           fontSize: '2.5rem',
-                          color: '#3b82f6',
+                          color: 'var(--ag-navy-700)',
                           mb: 1.5,
                         }}
                       >
@@ -189,7 +191,7 @@ const Home = () => {
                         variant="h2"
                         sx={{
                           fontWeight: 700,
-                          color: '#1a1a1a',
+                          color: 'var(--ag-ink)',
                           mb: 1,
                           fontSize: { xs: '2rem', md: '2.5rem' },
                         }}
@@ -199,7 +201,7 @@ const Home = () => {
                       <Typography
                         variant="body1"
                         sx={{
-                          color: '#4a5568',
+                          color: 'var(--ag-ink-2)',
                           fontWeight: 600,
                           fontSize: { xs: '0.9rem', md: '0.95rem' },
                         }}
@@ -293,14 +295,13 @@ const Home = () => {
                     fontSize: '0.95rem',
                     fontWeight: 600,
                     textTransform: 'none',
-                    borderRadius: '10px',
-                    borderWidth: '2px',
-                    borderColor: '#3b82f6',
-                    color: '#3b82f6',
+                    borderRadius: '6px',
+                    borderColor: 'var(--ag-gold-300)',
+                    color: 'var(--ag-gold-300)',
                     '&:hover': {
-                      borderWidth: '2px',
-                      bgcolor: '#3b82f6',
-                      color: 'white',
+                      borderColor: 'var(--ag-gold-300)',
+                      bgcolor: 'var(--ag-gold-300)',
+                      color: 'var(--ag-navy-900)',
                     },
                   }}
                 >
@@ -321,7 +322,7 @@ const Home = () => {
               sx={{
                 fontSize: { xs: '2rem', sm: '2.5rem', md: '2.75rem' },
                 fontWeight: 700,
-                color: '#1a1a1a',
+                color: 'var(--ag-ink)',
                 mb: 2,
                 letterSpacing: '-0.03em',
               }}
@@ -333,7 +334,7 @@ const Home = () => {
               variant="h6"
               sx={{
                 fontSize: { xs: '1rem', md: '1.1rem' },
-                color: '#666',
+                color: 'var(--ag-ink-2)',
                 mt: 2.5,
                 maxWidth: '700px',
                 mx: 'auto',
@@ -391,7 +392,7 @@ const Home = () => {
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'center',
-                            color: '#3b82f6',
+                            color: 'var(--ag-navy-700)',
                             fontSize: '1.5rem',
                             boxShadow: '0 4px 20px rgba(0, 0, 0, 0.15)',
                             transition: 'all 0.4s ease',
@@ -413,14 +414,14 @@ const Home = () => {
                           to={subsidiary.link}
                           sx={{
                             fontWeight: 600,
-                            color: '#1a1a1a',
+                            color: 'var(--ag-ink)',
                             textDecoration: 'none',
                             mb: 1.5,
                             display: 'block',
                             fontSize: '1.25rem',
                             transition: 'all 0.3s ease',
                             '&:hover': {
-                              color: '#3b82f6',
+                              color: 'var(--ag-navy-700)',
                               transform: 'translateX(5px)',
                             },
                           }}
@@ -430,7 +431,7 @@ const Home = () => {
                         <Typography
                           variant="body2"
                           sx={{
-                            color: '#666',
+                            color: 'var(--ag-ink-2)',
                             lineHeight: 1.6,
                             mb: 2.5,
                             minHeight: '50px',
@@ -446,14 +447,14 @@ const Home = () => {
                           endIcon={<ArrowForward />}
                           className="subsidiary-link-btn"
                           sx={{
-                            color: '#3b82f6',
+                            color: 'var(--ag-navy-700)',
                             fontWeight: 600,
                             textTransform: 'none',
                             px: 0,
                             fontSize: { xs: '0.9rem', md: '0.95rem' },
                             '&:hover': {
                               bgcolor: 'transparent',
-                              color: '#6366f1',
+                              color: 'var(--ag-navy-800)',
                               transform: 'translateX(5px)',
                             },
                             transition: 'all 0.3s ease',
@@ -482,7 +483,6 @@ const Home = () => {
                 color: '#ffffff',
                 mb: 2,
                 letterSpacing: '-0.03em',
-                textShadow: '0 2px 30px rgba(59, 130, 246, 0.5)',
               }}
             >
               Vision, Mission & Values
@@ -504,7 +504,7 @@ const Home = () => {
                 <Box
                   sx={{
                     fontSize: '2.5rem',
-                    color: '#3b82f6',
+                    color: 'var(--ag-navy-700)',
                     mb: 1.5,
                   }}
                 >
@@ -514,7 +514,7 @@ const Home = () => {
                   variant="h5"
                   sx={{
                     fontWeight: 600,
-                    color: '#1a1a1a',
+                    color: 'var(--ag-ink)',
                     mb: 1.5,
                     fontSize: '1.35rem',
                   }}
@@ -524,7 +524,7 @@ const Home = () => {
                 <Typography
                   variant="body1"
                   sx={{
-                    color: '#4a5568',
+                    color: 'var(--ag-ink-2)',
                     lineHeight: 1.7,
                     fontSize: { xs: '0.95rem', md: '1rem' },
                   }}
@@ -550,7 +550,7 @@ const Home = () => {
                 <Box
                   sx={{
                     fontSize: '2.5rem',
-                    color: '#3b82f6',
+                    color: 'var(--ag-navy-700)',
                     mb: 1.5,
                   }}
                 >
@@ -560,7 +560,7 @@ const Home = () => {
                   variant="h5"
                   sx={{
                     fontWeight: 600,
-                    color: '#1a1a1a',
+                    color: 'var(--ag-ink)',
                     mb: 1.5,
                     fontSize: '1.35rem',
                   }}
@@ -570,7 +570,7 @@ const Home = () => {
                 <Typography
                   variant="body1"
                   sx={{
-                    color: '#4a5568',
+                    color: 'var(--ag-ink-2)',
                     lineHeight: 1.7,
                     fontSize: { xs: '0.95rem', md: '1rem' },
                   }}
@@ -596,7 +596,7 @@ const Home = () => {
                 <Box
                   sx={{
                     fontSize: '2.5rem',
-                    color: '#3b82f6',
+                    color: 'var(--ag-navy-700)',
                     mb: 1.5,
                   }}
                 >
@@ -606,7 +606,7 @@ const Home = () => {
                   variant="h5"
                   sx={{
                     fontWeight: 600,
-                    color: '#1a1a1a',
+                    color: 'var(--ag-ink)',
                     mb: 1.5,
                     fontSize: '1.35rem',
                   }}
@@ -618,7 +618,7 @@ const Home = () => {
                     <Box key={index} sx={{ display: 'flex', gap: 1.5, alignItems: 'flex-start' }}>
                       <Box
                         sx={{
-                          color: '#3b82f6',
+                          color: 'var(--ag-navy-700)',
                           mt: 0.5,
                           fontSize: '1rem',
                         }}
@@ -630,7 +630,7 @@ const Home = () => {
                           variant="body2"
                           sx={{
                             fontWeight: 600,
-                            color: '#1a1a1a',
+                            color: 'var(--ag-ink)',
                             mb: 0.5,
                             fontSize: '0.9rem',
                           }}
@@ -640,7 +640,7 @@ const Home = () => {
                         <Typography
                           variant="body2"
                           sx={{
-                            color: '#4a5568',
+                            color: 'var(--ag-ink-2)',
                             lineHeight: 1.6,
                             fontSize: '0.85rem',
                           }}
@@ -674,7 +674,7 @@ const Home = () => {
               variant="h4"
               sx={{
                 fontWeight: 700,
-                color: '#1a1a1a',
+                color: 'var(--ag-ink)',
                 mb: 2,
                 fontSize: { xs: '1.5rem', md: '1.75rem' },
               }}
@@ -684,7 +684,7 @@ const Home = () => {
             <Typography
               variant="body1"
               sx={{
-                color: '#666',
+                color: 'var(--ag-ink-2)',
                 mb: 3.5,
                 fontSize: { xs: '1rem', md: '1.05rem' },
                 lineHeight: 1.7,

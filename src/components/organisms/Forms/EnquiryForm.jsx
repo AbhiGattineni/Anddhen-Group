@@ -94,7 +94,7 @@ const EnquiryForm = ({ title, setShowToast, setToastMsg }) => {
               variant="h6"
               sx={{
                 fontWeight: 600,
-                color: '#1a1a1a',
+                color: 'var(--ag-ink)',
                 mb: 2.5,
                 textAlign: 'center',
                 fontSize: { xs: '1.25rem', md: '1.5rem' },
@@ -121,19 +121,19 @@ const EnquiryForm = ({ title, setShowToast, setToastMsg }) => {
                     '&:hover': {
                       backgroundColor: '#f1f3f5',
                       '& .MuiOutlinedInput-notchedOutline': {
-                        borderColor: '#3b82f6',
+                        borderColor: 'var(--ag-navy-700)',
                       },
                     },
                     '&.Mui-focused': {
                       backgroundColor: '#ffffff',
                       '& .MuiOutlinedInput-notchedOutline': {
                         borderWidth: '2px',
-                        borderColor: '#3b82f6',
+                        borderColor: 'var(--ag-navy-700)',
                       },
                     },
                   },
                   '& .MuiInputLabel-root.Mui-focused': {
-                    color: '#3b82f6',
+                    color: 'var(--ag-navy-700)',
                   },
                 }}
               />
@@ -156,19 +156,19 @@ const EnquiryForm = ({ title, setShowToast, setToastMsg }) => {
                     '&:hover': {
                       backgroundColor: '#f1f3f5',
                       '& .MuiOutlinedInput-notchedOutline': {
-                        borderColor: '#3b82f6',
+                        borderColor: 'var(--ag-navy-700)',
                       },
                     },
                     '&.Mui-focused': {
                       backgroundColor: '#ffffff',
                       '& .MuiOutlinedInput-notchedOutline': {
                         borderWidth: '2px',
-                        borderColor: '#3b82f6',
+                        borderColor: 'var(--ag-navy-700)',
                       },
                     },
                   },
                   '& .MuiInputLabel-root.Mui-focused': {
-                    color: '#3b82f6',
+                    color: 'var(--ag-navy-700)',
                   },
                 }}
               />
@@ -190,19 +190,19 @@ const EnquiryForm = ({ title, setShowToast, setToastMsg }) => {
                         '&:hover': {
                           backgroundColor: '#f1f3f5',
                           '& .MuiOutlinedInput-notchedOutline': {
-                            borderColor: '#3b82f6',
+                            borderColor: 'var(--ag-navy-700)',
                           },
                         },
                         '&.Mui-focused': {
                           backgroundColor: '#ffffff',
                           '& .MuiOutlinedInput-notchedOutline': {
                             borderWidth: '2px',
-                            borderColor: '#3b82f6',
+                            borderColor: 'var(--ag-navy-700)',
                           },
                         },
                       },
                       '& .MuiInputLabel-root.Mui-focused': {
-                        color: '#3b82f6',
+                        color: 'var(--ag-navy-700)',
                       },
                     }}
                   >
@@ -229,19 +229,19 @@ const EnquiryForm = ({ title, setShowToast, setToastMsg }) => {
                         '&:hover': {
                           backgroundColor: '#f1f3f5',
                           '& .MuiOutlinedInput-notchedOutline': {
-                            borderColor: '#3b82f6',
+                            borderColor: 'var(--ag-navy-700)',
                           },
                         },
                         '&.Mui-focused': {
                           backgroundColor: '#ffffff',
                           '& .MuiOutlinedInput-notchedOutline': {
                             borderWidth: '2px',
-                            borderColor: '#3b82f6',
+                            borderColor: 'var(--ag-navy-700)',
                           },
                         },
                       },
                       '& .MuiInputLabel-root.Mui-focused': {
-                        color: '#3b82f6',
+                        color: 'var(--ag-navy-700)',
                       },
                     }}
                   />
@@ -267,19 +267,19 @@ const EnquiryForm = ({ title, setShowToast, setToastMsg }) => {
                     '&:hover': {
                       backgroundColor: '#f1f3f5',
                       '& .MuiOutlinedInput-notchedOutline': {
-                        borderColor: '#3b82f6',
+                        borderColor: 'var(--ag-navy-700)',
                       },
                     },
                     '&.Mui-focused': {
                       backgroundColor: '#ffffff',
                       '& .MuiOutlinedInput-notchedOutline': {
                         borderWidth: '2px',
-                        borderColor: '#3b82f6',
+                        borderColor: 'var(--ag-navy-700)',
                       },
                     },
                   },
                   '& .MuiInputLabel-root.Mui-focused': {
-                    color: '#3b82f6',
+                    color: 'var(--ag-navy-700)',
                   },
                 }}
               />
@@ -295,12 +295,12 @@ const EnquiryForm = ({ title, setShowToast, setToastMsg }) => {
                     fontWeight: 600,
                     textTransform: 'none',
                     borderRadius: '10px',
-                    bgcolor: '#3b82f6',
-                    boxShadow: '0 4px 14px rgba(59, 130, 246, 0.3)',
+                    bgcolor: 'var(--ag-navy-700)',
+                    boxShadow: '0 4px 14px rgba(22, 50, 92, 0.3)',
                     transition: 'all 0.3s ease',
                     '&:hover': {
-                      bgcolor: '#2563eb',
-                      boxShadow: '0 6px 20px rgba(59, 130, 246, 0.4)',
+                      bgcolor: 'var(--ag-navy-800)',
+                      boxShadow: '0 6px 20px rgba(22, 50, 92, 0.4)',
                       transform: 'translateY(-2px)',
                     },
                   }}
