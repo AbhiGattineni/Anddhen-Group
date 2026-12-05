@@ -23,7 +23,7 @@ export const Ass = () => {
                   fontWeight: 700,
                   lineHeight: 1.1,
                   mb: 2.5,
-                  color: '#1a1a1a',
+                  color: 'var(--ag-ink)',
                   letterSpacing: '-0.03em',
                 }}
               >
@@ -34,7 +34,7 @@ export const Ass = () => {
                 variant="h6"
                 sx={{
                   fontSize: { xs: '0.95rem', md: '1.1rem' },
-                  color: '#666',
+                  color: 'var(--ag-ink-2)',
                   lineHeight: 1.7,
                   maxWidth: '900px',
                   mx: 'auto',
@@ -66,7 +66,7 @@ export const Ass = () => {
               sx={{
                 fontSize: { xs: '2rem', sm: '2.5rem', md: '2.75rem' },
                 fontWeight: 700,
-                color: '#1a1a1a',
+                color: 'var(--ag-ink)',
                 mb: 2,
                 letterSpacing: '-0.03em',
               }}
@@ -78,7 +78,7 @@ export const Ass = () => {
               variant="h6"
               sx={{
                 fontSize: { xs: '1rem', md: '1.1rem' },
-                color: '#666',
+                color: 'var(--ag-ink-2)',
                 mt: 2.5,
                 maxWidth: '700px',
                 mx: 'auto',

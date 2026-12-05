@@ -46,7 +46,7 @@ export const Ams = () => {
                   fontWeight: 700,
                   lineHeight: 1.1,
                   mb: 2.5,
-                  color: '#1a1a1a',
+                  color: 'var(--ag-ink)',
                   letterSpacing: '-0.03em',
                 }}
               >
@@ -62,17 +62,17 @@ export const Ams = () => {
               sx={{
                 mb: 5,
                 p: { xs: 2.5, md: 3 },
-                background: 'linear-gradient(135deg, #fffbe6 0%, #fff9d9 100%)',
+                background: 'linear-gradient(135deg, #fbf7f0 0%, #f4ece0 100%)',
                 borderRadius: '16px',
                 boxShadow: '0 10px 40px rgba(0, 0, 0, 0.1)',
-                border: '2px solid rgba(255, 193, 7, 0.3)',
+                border: '1px solid var(--ag-line-strong)',
               }}
             >
               <Typography
                 variant="h5"
                 sx={{
                   fontWeight: 600,
-                  color: '#1a1a1a',
+                  color: 'var(--ag-ink)',
                   mb: 1.5,
                   fontSize: { xs: '1.25rem', md: '1.5rem' },
                 }}
@@ -83,7 +83,7 @@ export const Ams = () => {
                 variant="body1"
                 sx={{
                   mb: 2.5,
-                  color: '#4a5568',
+                  color: 'var(--ag-ink-2)',
                   fontSize: { xs: '0.95rem', md: '1rem' },
                   lineHeight: 1.7,
                 }}
@@ -104,12 +104,12 @@ export const Ams = () => {
                     fontWeight: 600,
                     textTransform: 'none',
                     borderRadius: '10px',
-                    bgcolor: '#ffc107',
-                    color: '#1a1a1a',
+                    bgcolor: 'var(--ag-navy-700)',
+                    color: '#ffffff',
                     '&:hover': {
-                      bgcolor: '#ffb300',
+                      bgcolor: 'var(--ag-navy-800)',
                       transform: 'translateY(-3px)',
-                      boxShadow: '0 8px 25px rgba(255, 193, 7, 0.4)',
+                      boxShadow: '0 8px 25px rgba(22, 50, 92, 0.4)',
                     },
                     transition: 'all 0.3s ease',
                   }}
@@ -130,7 +130,7 @@ export const Ams = () => {
                     lineHeight: 1.9,
                     fontSize: { xs: '1rem', md: '1.125rem' },
                     textAlign: 'justify',
-                    color: '#4a5568',
+                    color: 'var(--ag-ink-2)',
                   }}
                 >
                   Anddhen Marketing Services is your one-stop solution for all your digital
@@ -168,7 +168,7 @@ export const Ams = () => {
               sx={{
                 fontSize: { xs: '2rem', sm: '2.5rem', md: '2.75rem' },
                 fontWeight: 700,
-                color: '#1a1a1a',
+                color: 'var(--ag-ink)',
                 mb: 2,
                 letterSpacing: '-0.03em',
               }}
@@ -199,7 +199,7 @@ export const Ams = () => {
                             width: '50px',
                             height: '50px',
                             borderRadius: '12px',
-                            bgcolor: '#ffc107',
+                            bgcolor: 'var(--ag-navy-700)',
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'center',
@@ -223,7 +223,7 @@ export const Ams = () => {
                           sx={{
                             fontSize: '1.15rem',
                             fontWeight: 600,
-                            color: '#1a1a1a',
+                            color: 'var(--ag-ink)',
                             lineHeight: 1.2,
                           }}
                         >
@@ -233,7 +233,7 @@ export const Ams = () => {
                       <Typography
                         variant="body2"
                         sx={{
-                          color: '#666',
+                          color: 'var(--ag-ink-2)',
                           lineHeight: 1.6,
                           fontSize: { xs: '0.9rem', md: '0.95rem' },
                         }}

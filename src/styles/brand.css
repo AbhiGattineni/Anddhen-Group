@@ -1,0 +1,94 @@
+/* Anddhen Group — corporate design tokens for the public site.
+ *
+ * A parent-company look: deep navy for trust, an antique-gold accent used
+ * sparingly (rules, eyebrows, small marks), warm paper surfaces with 1px
+ * hairlines instead of heavy shadows, an editorial serif for headings and
+ * Inter for everything else. All text pairs below meet WCAG AA.
+ *
+ * Dashboards and tools don't use these classes; they keep their own look.
+ */
+:root {
+  /* Navy */
+  --ag-navy-950: #070f1d;
+  --ag-navy-900: #0a1628; /* dark surfaces: announcement bar, footer */
+  --ag-navy-800: #0f2340;
+  --ag-navy-700: #16325c; /* primary */
+  --ag-navy-600: #1e4278;
+  --ag-navy-100: #e8edf5;
+
+  /* Antique gold */
+  --ag-gold-300: #d9bd8c; /* on dark */
+  --ag-gold-500: #b8925a; /* rules, marks */
+  --ag-gold-600: #8a6a3a; /* text on light */
+  --ag-gold-100: #f4ece0;
+
+  /* Ink + surfaces */
+  --ag-ink: #0e1726;
+  --ag-ink-2: #475467;
+  --ag-muted: #667085;
+  --ag-bg: #f8f7f4;
+  --ag-paper: #ffffff;
+  --ag-sand: #f1eee7;
+  --ag-line: #e4dfd5;
+  --ag-line-strong: #d3ccbf;
+
+  --ag-on-dark: #e9e6df;
+  --ag-on-dark-2: #c2cad6;
+  --ag-on-dark-3: #8e9aad;
+
+  --ag-serif: 'Source Serif 4', 'Source Serif Pro', Georgia, 'Times New Roman', serif;
+  --ag-sans:
+    'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
+    sans-serif;
+
+  --ag-radius: 10px;
+  --ag-shadow-hover: 0 14px 36px rgba(10, 22, 40, 0.08);
+  --ag-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* ---- Public-page base (scoped: only pages rendered inside .ag-public) ---- */
+.ag-public {
+  background: var(--ag-bg);
+  color: var(--ag-ink);
+  font-family: var(--ag-sans);
+}
+.ag-public h1,
+.ag-public h2,
+.ag-public h3,
+.ag-public .h1,
+.ag-public .h2,
+.ag-public .h3 {
+  font-family: var(--ag-serif);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+.ag-public ::selection {
+  background: var(--ag-gold-100);
+  color: var(--ag-ink);
+}
+
+/* Reusable pieces */
+.ag-eyebrow {
+  display: inline-block;
+  font-family: var(--ag-sans);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--ag-gold-600);
+}
+.ag-rule {
+  display: block;
+  width: 56px;
+  height: 2px;
+  background: var(--ag-gold-500);
+  border: 0;
+  margin: 18px 0;
+}
+.ag-rule.is-center {
+  margin-left: auto;
+  margin-right: auto;
+}
+.tabular {
+  font-variant-numeric: tabular-nums;
+}

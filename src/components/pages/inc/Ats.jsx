@@ -92,7 +92,7 @@ export const Ats = () => {
                   fontWeight: 700,
                   lineHeight: 1.1,
                   mb: 2.5,
-                  color: '#1a1a1a',
+                  color: 'var(--ag-ink)',
                   letterSpacing: '-0.03em',
                 }}
               >
@@ -175,7 +175,7 @@ export const Ats = () => {
                   top: '50%',
                   transform: 'translateY(-50%)',
                   bgcolor: 'rgba(255, 255, 255, 0.9)',
-                  color: '#1a1a1a',
+                  color: 'var(--ag-ink)',
                   '&:hover': {
                     bgcolor: 'rgba(255, 255, 255, 1)',
                   },
@@ -192,7 +192,7 @@ export const Ats = () => {
                   top: '50%',
                   transform: 'translateY(-50%)',
                   bgcolor: 'rgba(255, 255, 255, 0.9)',
-                  color: '#1a1a1a',
+                  color: 'var(--ag-ink)',
                   '&:hover': {
                     bgcolor: 'rgba(255, 255, 255, 1)',
                   },
@@ -251,7 +251,7 @@ export const Ats = () => {
                 sx={{
                   fontSize: { xs: '1rem', md: '1.125rem' },
                   lineHeight: 1.9,
-                  color: '#4a5568',
+                  color: 'var(--ag-ink-2)',
                   textAlign: 'justify',
                 }}
               >
@@ -281,7 +281,7 @@ export const Ats = () => {
               sx={{
                 fontSize: { xs: '2rem', sm: '2.5rem', md: '2.75rem' },
                 fontWeight: 700,
-                color: '#1a1a1a',
+                color: 'var(--ag-ink)',
                 mb: 2,
                 letterSpacing: '-0.03em',
               }}
@@ -310,13 +310,13 @@ export const Ats = () => {
                           width: '60px',
                           height: '60px',
                           borderRadius: '50%',
-                          bgcolor: '#ffc107',
+                          bgcolor: 'var(--ag-navy-700)',
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'center',
                           mx: 'auto',
                           mb: 2,
-                          color: '#1a1a1a',
+                          color: '#ffffff',
                           fontSize: '1.5rem',
                         }}
                       >
@@ -326,7 +326,7 @@ export const Ats = () => {
                         variant="h6"
                         sx={{
                           fontWeight: 700,
-                          color: '#1a1a1a',
+                          color: 'var(--ag-ink)',
                           mb: 1,
                           fontSize: '1.25rem',
                         }}
@@ -336,7 +336,7 @@ export const Ats = () => {
                       <Typography
                         variant="body2"
                         sx={{
-                          color: '#666',
+                          color: 'var(--ag-ink-2)',
                           lineHeight: 1.6,
                           fontSize: '0.95rem',
                         }}
