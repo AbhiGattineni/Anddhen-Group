@@ -532,3 +532,50 @@ exports.websiteAnalytics = onCall(async request => {
     );
   }
 });
+
+/* ---------------------------------------------------------------------------
+ * Public philanthropy (APS) transactions for the /aps page.
+ *
+ * Anyone can call this without signing in, so it never returns a stored name
+ * unless that person agreed to be shown (`sender_name_public` /
+ * `receiver_name_public` set on the transaction by an admin). Everyone else is
+ * masked here, on the server, so full names never reach the browser. Only the
+ * fields the public table needs are returned.
+ * ------------------------------------------------------------------------- */
+const PUBLIC_APS_LIMIT = 500;
+
+function maskPublicName(name) {
+  const words = String(name || '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (!words.length) return 'Anonymous';
+  return words.map(w => `${w[0].toUpperCase()}****`).join(' ');
+}
+
+function publicName(name, isPublic) {
+  const clean = String(name || '').trim();
+  return isPublic === true && clean ? clean : maskPublicName(clean);
+}
+
+exports.publicApsTransactions = onCall(async () => {
+  const snap = await db.collection('transactions').where('subsidiary', '==', 'APS').get();
+  const rows = snap.docs
+    .map(doc => ({ id: doc.id, ...doc.data() }))
+    .filter(t => !t.deleted)
+    .sort((a, b) => new Date(b.transaction_datetime) - new Date(a.transaction_datetime))
+    .slice(0, PUBLIC_APS_LIMIT);
+
+  return rows.map(t => {
+    const credited = Number(t.credited_amount) || 0;
+    const debited = Number(t.debited_amount) || 0;
+    return {
+      id: String(t.id),
+      sender: publicName(t.sender_name, t.sender_name_public),
+      receiver: publicName(t.receiver_name, t.receiver_name_public),
+      credit: credited > 0,
+      amount: credited > 0 ? credited : debited,
+      date: t.transaction_datetime || null,
+    };
+  });
+});
