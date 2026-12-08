@@ -6,6 +6,16 @@ const ROWS_PER_PAGE = 10;
 
 const inr = v => `₹${Number(v || 0).toLocaleString('en-IN')}`;
 
+// Public page only: keep each word's first letter and star the rest
+// ("Ravi Kumar" -> "R*** K****"). The admin Transactions page shows full names.
+export const maskName = name =>
+  String(name || '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map(w => w[0] + '*'.repeat(Math.max(w.length - 1, 2)))
+    .join(' ');
+
 const TransactionTable = () => {
   const [transactions, setTransactions] = useState([]);
   const [filteredTransactions, setFilteredTransactions] = useState([]);
@@ -115,8 +125,8 @@ const TransactionTable = () => {
                   const amount = credit ? t.credited_amount : t.debited_amount;
                   return (
                     <tr key={t.id}>
-                      <td>{t.sender_name}</td>
-                      <td>{t.receiver_name}</td>
+                      <td>{maskName(t.sender_name)}</td>
+                      <td>{maskName(t.receiver_name)}</td>
                       <td className={`tx-right tx-amount ${credit ? 'tx-credit' : 'tx-debit'}`}>
                         {credit ? '+' : '−'} {inr(amount)}
                       </td>
