@@ -27,9 +27,13 @@ export const TransactionModal = ({
     subsidiary: '',
     currency: '',
     description: '',
+    sender_name_public: false,
+    receiver_name_public: false,
   });
 
   const [fieldErrors, setFieldErrors] = useState({});
+  // Only philanthropy (APS) rows are listed publicly on /aps.
+  const isAps = String(formData.subsidiary || '').toUpperCase() === 'APS';
   const [disableButton, setDisableButton] = useState(true);
 
   // Fetch all transactions to get existing names. Goes through the connector's
@@ -100,6 +104,8 @@ export const TransactionModal = ({
         subsidiary: editTransaction.subsidiary || '',
         currency: editTransaction.currency || '',
         description: editTransaction.description || '',
+        sender_name_public: editTransaction.sender_name_public === true,
+        receiver_name_public: editTransaction.receiver_name_public === true,
       });
     }
   }, [editTransaction]);
@@ -115,6 +121,8 @@ export const TransactionModal = ({
       subsidiary: '',
       currency: '',
       description: '',
+      sender_name_public: false,
+      receiver_name_public: false,
     });
     setFieldErrors({});
   };
@@ -160,7 +168,12 @@ export const TransactionModal = ({
   const handleEdit = async e => {
     e.preventDefault();
     try {
-      const submitData = { ...editTransaction, ...formData };
+      const submitData = {
+        ...editTransaction,
+        ...formData,
+        sender_name_public: isAps && formData.sender_name_public,
+        receiver_name_public: isAps && formData.receiver_name_public,
+      };
 
       let amount = parseFloat(formData.amount).toFixed(2);
 
@@ -200,6 +213,8 @@ export const TransactionModal = ({
       transaction_datetime: formData.transaction_datetime,
       payment_type: formData.payment_type,
       transaction_type: formData.transaction_type,
+      sender_name_public: isAps && formData.sender_name_public,
+      receiver_name_public: isAps && formData.receiver_name_public,
     };
 
     let amount = parseFloat(formData.amount).toFixed(2);
@@ -566,6 +581,53 @@ export const TransactionModal = ({
               />
             </div>
 
+            {/* Public name consent (APS only): names stay masked on the public
+                /aps page unless the person agreed to be shown. */}
+            {isAps && (
+              <div className="col-12">
+                <div
+                  style={{
+                    border: '1px solid #e2e8f0',
+                    borderRadius: '8px',
+                    padding: '10px 14px',
+                    background: '#f8fafc',
+                  }}
+                >
+                  <div style={{ fontSize: '13px', fontWeight: 600, marginBottom: 4 }}>
+                    Show on the public Philanthropy page
+                  </div>
+                  <div style={{ fontSize: '12px', color: '#64748b', marginBottom: 6 }}>
+                    Unchecked names appear masked (e.g. R**** K****). Full names are always visible
+                    here.
+                  </div>
+                  <div className="form-check">
+                    <input
+                      id="tx-sender-public"
+                      type="checkbox"
+                      className="form-check-input"
+                      checked={formData.sender_name_public}
+                      onChange={e => handleChange('sender_name_public', e.target.checked)}
+                    />
+                    <label className="form-check-label" htmlFor="tx-sender-public">
+                      Sender agreed to show their full name
+                    </label>
+                  </div>
+                  <div className="form-check">
+                    <input
+                      id="tx-receiver-public"
+                      type="checkbox"
+                      className="form-check-input"
+                      checked={formData.receiver_name_public}
+                      onChange={e => handleChange('receiver_name_public', e.target.checked)}
+                    />
+                    <label className="form-check-label" htmlFor="tx-receiver-public">
+                      Receiver agreed to show their full name
+                    </label>
+                  </div>
+                </div>
+              </div>
+            )}
+
             {/* Currency */}
             <div className="col-md-6">
               <Autocomplete
@@ -710,8 +772,10 @@ TransactionModal.propTypes = {
     payment_type: PropTypes.string.isRequired,
     receiver_id: PropTypes.string.isRequired,
     receiver_name: PropTypes.string.isRequired,
+    receiver_name_public: PropTypes.bool,
     sender_id: PropTypes.string.isRequired,
     sender_name: PropTypes.string.isRequired,
+    sender_name_public: PropTypes.bool,
     subsidiary: PropTypes.string.isRequired,
     transaction_datetime: PropTypes.string.isRequired,
     transaction_id: PropTypes.string.isRequired,

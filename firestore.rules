@@ -116,13 +116,10 @@ service cloud.firestore {
         && request.resource.data.get('status', '') == 'pending';
     }
 
-    // --- Transactions: the public philanthropy page (/aps) lists APS rows
-    //     without sign-in. Queries MUST filter subsidiary == 'APS' (Firestore
-    //     proves it), so other subsidiaries' rows stay signed-in-only via the
-    //     catch-all below. Writes unchanged (catch-all).
-    match /transactions/{txId} {
-      allow read: if resource.data.subsidiary == 'APS';
-    }
+    // --- Transactions: NOT publicly readable. The public philanthropy page
+    //     (/aps) gets APS rows from the publicApsTransactions Cloud Function,
+    //     which masks names server-side unless the person agreed to be shown.
+    //     Signed-in access is via the catch-all below.
 
     // --- Timesheets: entries are PRIVATE to their owner. Admins may read
     //     others' PROFESSIONAL entries only (team view queries must filter

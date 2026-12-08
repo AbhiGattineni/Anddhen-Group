@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { connector } from 'src/services/connector';
+import { callFunction } from 'src/services/connector/functions';
 import './TransactionTable.css';
 
 const ROWS_PER_PAGE = 10;
@@ -14,18 +14,12 @@ const TransactionTable = () => {
   const [endDate, setEndDate] = useState('');
   const [page, setPage] = useState(0);
 
-  // Philanthropy records come straight from the transactions table (APS rows),
-  // newest first — anything the admin records there shows up here.
+  // Philanthropy records come from the publicApsTransactions Cloud Function,
+  // newest first. Names arrive already masked by the server unless the person
+  // agreed to be shown; full names are never sent to this public page.
   useEffect(() => {
-    connector
-      .query('transactions', { filters: [['subsidiary', '==', 'APS']] })
-      .then(rows =>
-        setTransactions(
-          rows
-            .filter(r => !r.deleted)
-            .sort((a, b) => new Date(b.transaction_datetime) - new Date(a.transaction_datetime))
-        )
-      )
+    callFunction('publicApsTransactions')
+      .then(rows => setTransactions(Array.isArray(rows) ? rows : []))
       .catch(setError);
   }, []);
 
@@ -36,7 +30,7 @@ const TransactionTable = () => {
       const end = new Date(endDate).setHours(23, 59, 59, 999);
       setFilteredTransactions(
         transactions.filter(t => {
-          const d = new Date(t.transaction_datetime);
+          const d = new Date(t.date);
           return d >= start && d <= end;
         })
       );
@@ -110,26 +104,24 @@ const TransactionTable = () => {
                   </td>
                 </tr>
               ) : (
-                shown.map(t => {
-                  const credit = Number(t.credited_amount) > 0;
-                  const amount = credit ? t.credited_amount : t.debited_amount;
-                  return (
-                    <tr key={t.id}>
-                      <td>{t.sender_name}</td>
-                      <td>{t.receiver_name}</td>
-                      <td className={`tx-right tx-amount ${credit ? 'tx-credit' : 'tx-debit'}`}>
-                        {credit ? '+' : '−'} {inr(amount)}
-                      </td>
-                      <td className="tx-right tx-date">
-                        {new Date(t.transaction_datetime).toLocaleDateString(undefined, {
-                          year: 'numeric',
-                          month: 'short',
-                          day: 'numeric',
-                        })}
-                      </td>
-                    </tr>
-                  );
-                })
+                shown.map(t => (
+                  <tr key={t.id}>
+                    <td>{t.sender}</td>
+                    <td>{t.receiver}</td>
+                    <td className={`tx-right tx-amount ${t.credit ? 'tx-credit' : 'tx-debit'}`}>
+                      {t.credit ? '+' : '−'} {inr(t.amount)}
+                    </td>
+                    <td className="tx-right tx-date">
+                      {t.date
+                        ? new Date(t.date).toLocaleDateString(undefined, {
+                            year: 'numeric',
+                            month: 'short',
+                            day: 'numeric',
+                          })
+                        : '—'}
+                    </td>
+                  </tr>
+                ))
               )}
             </tbody>
           </table>
