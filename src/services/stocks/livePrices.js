@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { callFunction } from 'src/services/connector/functions';
 
-const EMPTY = { prices: {}, tradeKeys: {}, companyKeys: {}, fetchedAt: null };
+const EMPTY = { prices: {}, tradeKeys: {}, companyKeys: {}, missing: [], fetchedAt: null };
 
 // One request per page load, shared by every component using the hook.
 let inflight = null;

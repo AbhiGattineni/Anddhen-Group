@@ -13,6 +13,12 @@ export default function LtpBar({ live, canRefresh, onLogin }) {
       </span>
       {live.note && <span className="text-muted">{live.note}</span>}
       {live.error && <span className="text-danger">{live.error}</span>}
+      {!live.loading && live.missing && live.missing.length > 0 && (
+        <span className="text-warning-emphasis">
+          No price for: {live.missing.slice(0, 6).join(', ')}
+          {live.missing.length > 6 ? ` +${live.missing.length - 6} more` : ''}
+        </span>
+      )}
       <button
         type="button"
         className="btn btn-sm btn-outline-primary"
@@ -34,6 +40,7 @@ LtpBar.propTypes = {
     error: PropTypes.string,
     loading: PropTypes.bool,
     refresh: PropTypes.func,
+    missing: PropTypes.arrayOf(PropTypes.string),
   }).isRequired,
   canRefresh: PropTypes.bool,
   onLogin: PropTypes.func,

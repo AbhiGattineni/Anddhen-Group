@@ -681,10 +681,52 @@ function quoteToPrice(q) {
   };
 }
 
+/** One symbol's price from Yahoo's chart endpoint (no crumb/cookie needed). */
+async function fetchChartPrice(symbol) {
+  const url =
+    `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}` +
+    '?range=1d&interval=1d';
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const r = await fetch(url, {
+        headers: { 'User-Agent': 'Mozilla/5.0 (compatible; AnddhenStocks/1.0)' },
+        signal: AbortSignal.timeout(8000),
+      });
+      if (r.status === 404) return null;
+      if (!r.ok) throw new Error(`upstream ${r.status}`);
+      const meta = (await r.json())?.chart?.result?.[0]?.meta;
+      if (!meta) return null;
+      const prev = num(meta.chartPreviousClose) ?? num(meta.previousClose);
+      const price = num(meta.regularMarketPrice);
+      return quoteToPrice({
+        regularMarketPrice: price,
+        regularMarketPreviousClose: prev,
+        regularMarketChangePercent: price != null && prev ? ((price - prev) / prev) * 100 : null,
+        currency: meta.currency,
+        regularMarketTime: meta.regularMarketTime ? meta.regularMarketTime * 1000 : null,
+      });
+    } catch (e) {
+      if (attempt === 1) console.error(`stockPrices chart ${symbol}:`, e && (e.message || e));
+      await new Promise(res => setTimeout(res, 800));
+    }
+  }
+  return null;
+}
+
 async function fetchQuotes(symbols) {
   const out = {};
-  for (let i = 0; i < symbols.length; i += 40) {
-    const chunk = symbols.slice(i, i + 40);
+  // Chart endpoint, a few symbols at a time.
+  for (let i = 0; i < symbols.length; i += 6) {
+    const chunk = symbols.slice(i, i + 6);
+    const got = await Promise.all(chunk.map(fetchChartPrice));
+    chunk.forEach((sym, j) => {
+      if (got[j]) out[sym.toUpperCase()] = got[j];
+    });
+  }
+  // Fallback for anything the chart endpoint missed: the batch quote API.
+  const rest = symbols.filter(sym => !out[sym.toUpperCase()]);
+  for (let i = 0; i < rest.length; i += 40) {
+    const chunk = rest.slice(i, i + 40);
     try {
       const res = await yfRetry(() => yahooFinance.quote(chunk, {}, YF_OPTS));
       (Array.isArray(res) ? res : [res]).forEach(q => {
@@ -692,7 +734,7 @@ async function fetchQuotes(symbols) {
         if (p) out[String(q.symbol).toUpperCase()] = p;
       });
     } catch (e) {
-      console.error('stockPrices yahoo error:', e && (e.message || e));
+      console.error('stockPrices yahoo quote error:', e && (e.message || e));
     }
   }
   return out;
@@ -730,6 +772,12 @@ async function refreshPrices(ref) {
       const hit = bo[s.replace(/\.NS$/, '.BO')];
       if (hit) prices[s] = hit;
     });
+  }
+
+  // Nothing came back at all: Yahoo is failing. Keep the last good prices and
+  // don't advance fetchedAt, so the next visit tries again.
+  if (symbols.length && !Object.keys(prices).length) {
+    throw new Error(`Yahoo returned no prices for ${symbols.length} symbols`);
   }
 
   const data = {
