@@ -5,6 +5,8 @@ import { callFunction } from 'src/services/connector/functions';
 import { useLivePrices, priceForCompany } from 'src/services/stocks/livePrices';
 import LtpBar from './LtpBar';
 import { subscribeTrades } from 'src/services/stocks/tradeJournal';
+import { subscribeWatchlist, addToWatchlist } from 'src/services/stocks/watchlist';
+import { useAuth } from 'src/hooks/useAuth';
 import {
   JournalStocks,
   CompanyTimeline,
@@ -56,6 +58,35 @@ const CompanyAnalysis = ({ parameters, companies, onCompaniesChange }) => {
   // the company picker and the selected company's timeline.
   const [trades, setTrades] = useState(null);
   useEffect(() => subscribeTrades(setTrades, () => setTrades([])), []);
+
+  // Shared watchlist (companyId -> entry), and adding to it.
+  const { user } = useAuth();
+  const [watchlist, setWatchlist] = useState({});
+  const [addWatch, setAddWatch] = useState(true);
+  const [watching, setWatching] = useState(false);
+  useEffect(() => subscribeWatchlist(setWatchlist, () => setWatchlist({})), []);
+  const watch = company ? watchlist[company.id] || null : null;
+
+  const watchCompany = async target => {
+    if (!user || !target) return;
+    setWatching(true);
+    try {
+      const w = await addToWatchlist(user.uid, target.id);
+      setMsg({
+        type: 'success',
+        text: `${target.name} added to the watchlist at ${w.currency} ${Number(
+          w.price
+        ).toLocaleString(undefined, { maximumFractionDigits: 2 })} per share.`,
+      });
+    } catch (e) {
+      setMsg({
+        type: e?.code === 'functions/already-exists' ? 'info' : 'danger',
+        text: e?.message || 'Could not add to the watchlist.',
+      });
+    } finally {
+      setWatching(false);
+    }
+  };
   const journalStocks = useMemo(() => buildJournalStocks(trades), [trades]);
   const linkedCompany = useCallback(
     st => companies.find(c => companyMatchesStock(c, st, journalSymbol(live, st))),
@@ -219,6 +250,7 @@ const CompanyAnalysis = ({ parameters, companies, onCompaniesChange }) => {
     setNewCompany({ name: '', ticker: '', exchange: 'NSE', sector: '' });
     await onCompaniesChange();
     setCompanyId(saved.id);
+    if (addWatch && saved.ticker) await watchCompany(saved);
   };
 
   // A stock from the Trade Journal: open it, adding it as a company if needed.
@@ -404,6 +436,19 @@ const CompanyAnalysis = ({ parameters, companies, onCompaniesChange }) => {
               </button>
             </div>
           </div>
+          <div className="form-check mt-2 mb-0">
+            <input
+              id="stk-add-watch"
+              type="checkbox"
+              className="form-check-input"
+              checked={addWatch}
+              onChange={e => setAddWatch(e.target.checked)}
+            />
+            <label className="form-check-label small" htmlFor="stk-add-watch">
+              Add to watchlist — records today&apos;s price as the buy price of 1 share (needs a
+              ticker)
+            </label>
+          </div>
         </div>
       )}
 
@@ -431,6 +476,36 @@ const CompanyAnalysis = ({ parameters, companies, onCompaniesChange }) => {
               No LTP for {company.name} yet
               {company.ticker ? ' — press Refresh LTP' : ' — add its ticker to get prices'}.
             </span>
+          )}
+        </div>
+      )}
+
+      {company && (
+        <div className="wl-strip">
+          {watch ? (
+            <span>
+              <i className="bi bi-eye me-1" />
+              On watchlist since <strong>{fmtWatchDay(watch.addedDay)}</strong> at{' '}
+              <strong>
+                {watch.currency}{' '}
+                {Number(watch.price).toLocaleString(undefined, { maximumFractionDigits: 2 })}
+              </strong>{' '}
+              <span className="text-muted">by {watch.alias}</span>
+            </span>
+          ) : (
+            <>
+              <span className="text-muted">Not on the watchlist yet.</span>
+              <button
+                type="button"
+                className="btn btn-sm btn-outline-primary"
+                disabled={watching || !company.ticker}
+                title={company.ticker ? '' : 'Add a ticker to track its price'}
+                onClick={() => watchCompany(company)}
+              >
+                <i className="bi bi-eye me-1" />
+                {watching ? 'Adding…' : "Add to watchlist at today's price"}
+              </button>
+            </>
           )}
         </div>
       )}
@@ -503,10 +578,21 @@ const CompanyAnalysis = ({ parameters, companies, onCompaniesChange }) => {
       )}
 
       {/* Everything anyone logged about this company in the Trade Journal */}
-      {company && <CompanyTimeline company={company} trades={companyTrades} />}
+      {company && (
+        <CompanyTimeline company={company} trades={companyTrades} watch={watch} quote={quote} />
+      )}
     </div>
   );
 };
+
+const fmtWatchDay = day =>
+  day
+    ? new Date(`${day}T12:00:00`).toLocaleDateString(undefined, {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+      })
+    : '';
 
 // Compute the previous quarter label ("2025-Q1" -> "2024-Q4").
 function previousQuarter(q) {
