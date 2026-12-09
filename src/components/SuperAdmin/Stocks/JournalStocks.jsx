@@ -172,7 +172,7 @@ function money(amount, currency) {
  * All Trade Journal activity for one company, from every user: each trade and
  * every timeline note on it, newest first. Authors show as their aliases.
  */
-export function CompanyTimeline({ company, trades }) {
+export function CompanyTimeline({ company, trades, watch, quote }) {
   const [notes, setNotes] = useState(null);
   const tradeIds = trades.map(t => t.id).join(',');
 
@@ -202,8 +202,9 @@ export function CompanyTimeline({ company, trades }) {
     (notes || []).forEach(n =>
       list.push({ type: 'note', id: `n-${n.trade.id}-${n.id}`, at: toMs(n.createdAt), n })
     );
+    if (watch) list.push({ type: 'watch', id: 'watch', at: toMs(watch.addedAt), w: watch });
     return list.sort((a, b) => b.at - a.at);
-  }, [trades, notes]);
+  }, [trades, notes, watch]);
 
   return (
     <div className="ct-panel">
@@ -217,14 +218,14 @@ export function CompanyTimeline({ company, trades }) {
           {notes ? ` · ${notes.length} note${notes.length === 1 ? '' : 's'}` : ' · loading notes…'}
         </span>
       </div>
-      {trades.length === 0 ? (
-        <div className="small text-muted">
-          No one has logged a trade for this company in the Trade Journal yet.
-        </div>
+      {events.length === 0 ? (
+        <div className="small text-muted">No trades or watchlist entry for this company yet.</div>
       ) : (
         <ol className="ct-list">
           {events.map(e =>
-            e.type === 'trade' ? (
+            e.type === 'watch' ? (
+              <WatchItem key={e.id} w={e.w} at={e.at} quote={quote} />
+            ) : e.type === 'trade' ? (
               <li key={e.id} className={`ct-item trade ${e.t.side}`}>
                 <div className="ct-when">{fmtDay(e.at)}</div>
                 <div className="ct-body">
@@ -277,4 +278,53 @@ export function CompanyTimeline({ company, trades }) {
 CompanyTimeline.propTypes = {
   company: PropTypes.shape({ name: PropTypes.string, ticker: PropTypes.string }).isRequired,
   trades: PropTypes.array.isRequired,
+  watch: PropTypes.object,
+  quote: PropTypes.shape({ price: PropTypes.number, currency: PropTypes.string }),
+};
+
+/** Watchlist entry: the day's price as 1 share bought, and the gain/loss since. */
+function WatchItem({ w, at, quote }) {
+  const comparable = quote && (!quote.currency || quote.currency === w.currency);
+  const diff = comparable ? quote.price - w.price : null;
+  const pct = comparable && w.price ? (diff / w.price) * 100 : null;
+  const cls = diff > 0 ? 'up' : diff < 0 ? 'down' : '';
+  const sign = n => (n > 0 ? '+' : n < 0 ? '−' : '');
+  return (
+    <li className="ct-item watch">
+      <div className="ct-when">{fmtDay(at)}</div>
+      <div className="ct-body">
+        <span className="ct-watch-tag">
+          <i className="bi bi-eye me-1" />
+          WATCHLIST
+        </span>{' '}
+        <strong>Added at {money(w.price, w.currency)}</strong>{' '}
+        <span className="text-muted">per share · by {w.alias || 'trader'}</span>
+        <div className="ct-text">
+          {comparable ? (
+            <>
+              Since then (1 share):{' '}
+              <span className={`ltp-pnl ${cls}`}>
+                {sign(diff)}
+                {money(Math.abs(diff), w.currency)} ({sign(pct)}
+                {Math.abs(pct).toFixed(2)}%)
+              </span>{' '}
+              <span className="text-muted">· LTP {money(quote.price, w.currency)}</span>
+            </>
+          ) : (
+            <span className="text-muted">Current price not available yet.</span>
+          )}
+        </div>
+      </div>
+    </li>
+  );
+}
+
+WatchItem.propTypes = {
+  w: PropTypes.shape({
+    price: PropTypes.number,
+    currency: PropTypes.string,
+    alias: PropTypes.string,
+  }).isRequired,
+  at: PropTypes.number.isRequired,
+  quote: PropTypes.shape({ price: PropTypes.number, currency: PropTypes.string }),
 };

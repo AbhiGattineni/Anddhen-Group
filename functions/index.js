@@ -842,3 +842,91 @@ exports.stockPrices = onCall({ timeoutSeconds: 120 }, async request => {
     note,
   };
 });
+
+/* ---------------------------------------------------------------------------
+ * addToWatchlist — add a Company Analysis company to the shared watchlist.
+ *
+ * Records the day it was added and that moment's price (as the buy price of
+ * one share), fetched here from Yahoo so nobody can backdate or type a price.
+ * Once per company: the first add wins. Shown in the company's timeline with
+ * the adder's Trade Journal alias and the gain/loss since.
+ * ------------------------------------------------------------------------- */
+exports.addToWatchlist = onCall({ timeoutSeconds: 60 }, async request => {
+  requireAuth(request);
+  const companyId = String(request.data?.companyId || '').trim();
+  if (!companyId || companyId.includes('/')) {
+    throw new HttpsError('invalid-argument', 'companyId is required.');
+  }
+
+  const compSnap = await db.doc(`stockCompanies/${companyId}`).get();
+  if (!compSnap.exists) throw new HttpsError('not-found', 'Company not found.');
+  const company = compSnap.data();
+  const symbol = yahooSymbolForCompany(company);
+  if (!symbol) {
+    throw new HttpsError(
+      'failed-precondition',
+      'This company has no ticker. Add it from the search so its price can be tracked.'
+    );
+  }
+
+  const owner = await db.doc(`tradeAliasOwners/${request.auth.uid}`).get();
+  if (!owner.exists) {
+    throw new HttpsError('failed-precondition', 'No Trade Journal alias yet.');
+  }
+  const { aliasId, alias } = owner.data();
+
+  const ref = db.doc(`stockWatchlist/${companyId}`);
+  const before = await ref.get();
+  if (before.exists) {
+    const w = before.data();
+    throw new HttpsError(
+      'already-exists',
+      `${company.name || symbol} is already on the watchlist (added by ${w.alias}).`
+    );
+  }
+
+  // Today's price for one share. Indian tickers missing on NSE retry on BSE.
+  let usedSymbol = symbol;
+  let quote = (await fetchQuotes([symbol]))[symbol];
+  if (!quote && symbol.endsWith('.NS')) {
+    usedSymbol = symbol.replace(/\.NS$/, '.BO');
+    quote = (await fetchQuotes([usedSymbol]))[usedSymbol];
+  }
+  if (!quote) {
+    throw new HttpsError(
+      'unavailable',
+      `Could not get today's price for ${symbol} from Yahoo. Please try again.`
+    );
+  }
+
+  const now = Date.now();
+  const entry = {
+    companyId,
+    companyName: company.name || symbol,
+    symbol,
+    price: quote.price,
+    currency: quote.currency,
+    addedAt: now,
+    addedDay: new Date(now + IST_MS).toISOString().slice(0, 10), // IST calendar day
+    aliasId,
+    alias,
+  };
+
+  try {
+    await db.runTransaction(async tx => {
+      const snap = await tx.get(ref);
+      if (snap.exists) throw new HttpsError('already-exists', 'Already on the watchlist.');
+      tx.create(ref, entry);
+    });
+  } catch (e) {
+    if (e instanceof HttpsError) throw e;
+    throw new HttpsError('internal', 'Could not save the watchlist entry.');
+  }
+
+  // Make the price available to the LTP display straight away.
+  await db
+    .doc(PRICES_DOC)
+    .set({ prices: { [symbol]: quote }, companyKeys: { [companyId]: symbol } }, { merge: true });
+
+  return entry;
+});

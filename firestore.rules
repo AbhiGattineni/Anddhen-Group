@@ -418,6 +418,13 @@ service cloud.firestore {
       allow read, write: if signedIn() && request.auth.uid == uid;
     }
 
+    // --- stockWatchlist: one entry per company (who added it, when, at what
+    //     price). Signed-in users can read; only the addToWatchlist Cloud
+    //     Function writes, so the date and price can't be edited or backdated.
+    match /stockWatchlist/{companyId} {
+      allow read: if signedIn();
+    }
+
     // --- stockPrices: written and served only by the stockPrices Cloud
     //     Function (Admin SDK); no direct client access, so nobody can plant
     //     fake prices. Excluded from the catch-all below.
@@ -428,13 +435,14 @@ service cloud.firestore {
     match /{col}/{docId} {
       allow read: if !(col in ['Status_updates', 'timesheetEntries', 'jiraTickets', 'jiraMeta', 'financeAnalyses',
                                'financePrefs', 'tradeAliases', 'tradeAliasOwners', 'tradeOwners',
-                               'trades', 'tradeVotes', 'tradeFollows', 'stockPrices'])
+                               'trades', 'tradeVotes', 'tradeFollows', 'stockPrices',
+                               'stockWatchlist'])
         && signedIn();
       allow create, update, delete: if !(col in ['User', 'Status_updates', 'timesheetEntries', 'jiraTickets', 'jiraMeta',
                                                   'financeAnalyses', 'financePrefs',
                                                   'tradeAliases', 'tradeAliasOwners', 'tradeOwners',
                                                   'trades', 'tradeVotes', 'tradeFollows',
-                                                  'stockPrices'])
+                                                  'stockPrices', 'stockWatchlist'])
         && (adminWritable(col) ? isAdminish() : signedIn());
     }
   }
