@@ -28,6 +28,8 @@ import {
   cleanUrl,
 } from 'src/services/stocks/tradeJournal';
 import { searchSymbols } from 'src/services/stocks/symbolSearch';
+import { useLivePrices, priceForTrade } from 'src/services/stocks/livePrices';
+import LtpBar from './LtpBar';
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -654,6 +656,41 @@ Pager.propTypes = {
   onPageSize: PropTypes.func.isRequired,
 };
 
+// ---------------------------------------------------------------- live price
+
+/**
+ * LTP for one trade, compared with the trade price. For a buy that's the
+ * unrealised gain/loss on the amount invested; for a sell it's how the price
+ * has moved since selling. Hidden when the quote is in another currency.
+ */
+function LtpFigure({ trade, quote }) {
+  if (!quote) return <span className="ltp-none">LTP not available</span>;
+  if (quote.currency && trade.currency && quote.currency !== trade.currency) {
+    return <span className="ltp-none">LTP {money(quote.price, quote.currency)}</span>;
+  }
+  const diff = quote.price - trade.price;
+  const pct = trade.price ? (diff / trade.price) * 100 : 0;
+  const pnl = trade.side === 'buy' ? diff * trade.quantity : -diff * trade.quantity;
+  const cls = pnl > 0 ? 'up' : pnl < 0 ? 'down' : '';
+  const sign = n => (n > 0 ? '+' : n < 0 ? '−' : '');
+  return (
+    <span className="ltp-fig">
+      LTP <strong>{money(quote.price, trade.currency)}</strong>
+      <span className={`ltp-pnl ${cls}`}>
+        {trade.side === 'buy' ? 'P&L ' : 'Since sold '}
+        {sign(pnl)}
+        {money(Math.abs(pnl), trade.currency)} ({sign(pct)}
+        {Math.abs(pct).toFixed(2)}%)
+      </span>
+    </span>
+  );
+}
+
+LtpFigure.propTypes = {
+  trade: PropTypes.object.isRequired,
+  quote: PropTypes.shape({ price: PropTypes.number, currency: PropTypes.string }),
+};
+
 // ---------------------------------------------------------------- ticker summary
 
 function TickerSummary({ ticker, trades }) {
@@ -785,6 +822,7 @@ export default function TradeJournal() {
     }
   });
   const [page, setPage] = useState(1);
+  const live = useLivePrices();
 
   useEffect(() => subscribeTrades(setTrades, setError), []);
   useEffect(() => {
@@ -1014,6 +1052,8 @@ export default function TradeJournal() {
         </Form.Select>
       </div>
 
+      <LtpBar live={live} canRefresh={!!user} onLogin={askLogin} />
+
       {error && (
         <div className="alert alert-warning py-2 small" role="alert">
           {String(error)}
@@ -1090,6 +1130,7 @@ export default function TradeJournal() {
                 </span>
                 <span className="fw-semibold">= {money(total, t.currency)}</span>
                 <span className="text-muted">{fmtDate(t.tradeDate)}</span>
+                <LtpFigure trade={t} quote={priceForTrade(live, t)} />
               </div>
               {t.description && <div className="tj-text">{t.description}</div>}
               {cleanUrl(t.sourceUrl) && (

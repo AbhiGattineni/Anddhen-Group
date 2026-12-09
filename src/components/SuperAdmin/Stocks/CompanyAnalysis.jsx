@@ -2,6 +2,8 @@ import React, { useState, useEffect, useCallback } from 'react';
 import PropTypes from 'prop-types';
 import { getSnapshot, saveSnapshot, saveCompany, suggestSign } from 'src/services/stocks/stocks';
 import { callFunction } from 'src/services/connector/functions';
+import { useLivePrices, priceForCompany } from 'src/services/stocks/livePrices';
+import LtpBar from './LtpBar';
 
 const SIGN_CYCLE = { '': '+', '+': '-', '-': '' };
 
@@ -39,6 +41,8 @@ const CompanyAnalysis = ({ parameters, companies, onCompaniesChange }) => {
   const [searchErr, setSearchErr] = useState(null);
 
   const company = companies.find(c => c.id === companyId) || null;
+  const live = useLivePrices();
+  const quote = priceForCompany(live, company);
 
   // Debounced symbol search.
   useEffect(() => {
@@ -319,6 +323,32 @@ const CompanyAnalysis = ({ parameters, companies, onCompaniesChange }) => {
       )}
 
       {msg && <div className={`alert alert-${msg.type} py-2`}>{msg.text}</div>}
+
+      <LtpBar live={live} canRefresh />
+      {company && (
+        <div className="ltp-company">
+          {quote ? (
+            <>
+              <span className="text-muted">{company.name} LTP</span>
+              <strong>
+                {quote.currency}{' '}
+                {quote.price.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+              </strong>
+              {quote.changePct != null && (
+                <span className={`ltp-pnl ${quote.changePct >= 0 ? 'up' : 'down'}`}>
+                  {quote.changePct >= 0 ? '+' : '−'}
+                  {Math.abs(quote.changePct).toFixed(2)}% today
+                </span>
+              )}
+            </>
+          ) : (
+            <span className="text-muted">
+              No LTP for {company.name} yet
+              {company.ticker ? ' — press Refresh LTP' : ' — add its ticker to get prices'}.
+            </span>
+          )}
+        </div>
+      )}
 
       {/* Parameter health check */}
       {!company ? (

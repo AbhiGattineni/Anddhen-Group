@@ -516,3 +516,62 @@
   padding: 0 4px;
   color: #6c757d;
 }
+
+/* ---- Live prices (LTP) ---- */
+.ltp-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 8px 12px;
+  margin-bottom: 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #f8fafc;
+  font-size: 0.85rem;
+}
+.ltp-bar .btn {
+  margin-left: auto;
+}
+.ltp-spin {
+  display: inline-block;
+  animation: ltp-spin 0.9s linear infinite;
+}
+@keyframes ltp-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.ltp-fig {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+}
+.ltp-pnl {
+  font-weight: 600;
+  color: #64748b;
+}
+.ltp-pnl.up {
+  color: #15803d;
+}
+.ltp-pnl.down {
+  color: #b91c1c;
+}
+.ltp-none {
+  color: #94a3b8;
+  font-size: 0.85em;
+}
+.ltp-company {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 14px;
+  font-size: 0.95rem;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ltp-spin {
+    animation: none;
+  }
+}
