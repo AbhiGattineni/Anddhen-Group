@@ -418,18 +418,23 @@ service cloud.firestore {
       allow read, write: if signedIn() && request.auth.uid == uid;
     }
 
+    // --- stockPrices: written and served only by the stockPrices Cloud
+    //     Function (Admin SDK); no direct client access, so nobody can plant
+    //     fake prices. Excluded from the catch-all below.
+
     // --- Everything else (User, timesheetEntries and the Jira board handled
     //     above; exclude them here so their protections can't be bypassed via
     //     this broad rule) ---
     match /{col}/{docId} {
       allow read: if !(col in ['Status_updates', 'timesheetEntries', 'jiraTickets', 'jiraMeta', 'financeAnalyses',
                                'financePrefs', 'tradeAliases', 'tradeAliasOwners', 'tradeOwners',
-                               'trades', 'tradeVotes', 'tradeFollows'])
+                               'trades', 'tradeVotes', 'tradeFollows', 'stockPrices'])
         && signedIn();
       allow create, update, delete: if !(col in ['User', 'Status_updates', 'timesheetEntries', 'jiraTickets', 'jiraMeta',
                                                   'financeAnalyses', 'financePrefs',
                                                   'tradeAliases', 'tradeAliasOwners', 'tradeOwners',
-                                                  'trades', 'tradeVotes', 'tradeFollows'])
+                                                  'trades', 'tradeVotes', 'tradeFollows',
+                                                  'stockPrices'])
         && (adminWritable(col) ? isAdminish() : signedIn());
     }
   }

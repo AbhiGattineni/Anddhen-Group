@@ -579,3 +579,218 @@ exports.publicApsTransactions = onCall(async () => {
     };
   });
 });
+
+/* ---------------------------------------------------------------------------
+ * stockPrices — latest traded price (LTP) for every stock on the Stocks card
+ * (Trade Journal trades + Company Analysis companies), via Yahoo Finance (no
+ * API key).
+ *
+ * Fetched only when someone opens the page: the first call after 07:30 IST
+ * and after 16:30 IST refreshes from Yahoo; every other call returns the
+ * saved prices. Signed-in users can force a refresh (button), rate-limited.
+ * Only the latest prices are kept (one doc, overwritten) — no history.
+ * ------------------------------------------------------------------------- */
+const PRICES_DOC = 'stockPrices/latest';
+const IST_MS = 5.5 * 60 * 60 * 1000;
+const REFRESH_TIMES_IST = [
+  [7, 30],
+  [16, 30],
+];
+const FORCE_COOLDOWN_MS = 2 * 60 * 1000;
+const FETCH_LOCK_MS = 60 * 1000;
+
+// Journal market id -> Yahoo suffix for tickers saved without one.
+const MARKET_SUFFIX = {
+  IN: 'NS',
+  GB: 'L',
+  CA: 'TO',
+  AU: 'AX',
+  CH: 'SW',
+  JP: 'T',
+  HK: 'HK',
+  CN: 'SS',
+  SG: 'SI',
+  KR: 'KS',
+  TW: 'TW',
+  BR: 'SA',
+  MX: 'MX',
+  ZA: 'JO',
+  AE: 'AD',
+  SA: 'SR',
+};
+
+/** Most recent 07:30 / 16:30 IST at or before `now` (ms since epoch). */
+function lastRefreshBoundary(now) {
+  const ist = new Date(now + IST_MS); // read with getUTC* = IST wall clock
+  const candidates = [];
+  for (let back = 0; back <= 1; back += 1) {
+    REFRESH_TIMES_IST.forEach(([h, m]) => {
+      const t =
+        Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate() - back, h, m) - IST_MS;
+      if (t <= now) candidates.push(t);
+    });
+  }
+  return Math.max(...candidates);
+}
+
+function yahooSymbolForTrade(t) {
+  const ticker = String(t.ticker || '')
+    .trim()
+    .toUpperCase();
+  if (!ticker) return null;
+  if (ticker.includes('.') || ticker.includes('-')) return ticker;
+  if (t.market === 'US') return ticker;
+  if (t.market === 'OTHER') {
+    const cur = String(t.currency || 'USD').toUpperCase();
+    return `${ticker}-${cur === 'USDT' ? 'USD' : cur}`; // crypto, e.g. BTC-USD
+  }
+  const suffix = MARKET_SUFFIX[t.market];
+  return suffix ? `${ticker}.${suffix}` : null; // EU etc. need an explicit suffix
+}
+
+function yahooSymbolForCompany(c) {
+  const ticker = String(c.ticker || '')
+    .trim()
+    .toUpperCase();
+  if (!ticker) return null;
+  if (ticker.includes('.')) return ticker;
+  const ex = String(c.exchange || '').toUpperCase();
+  if (ex === 'NSE') return `${ticker}.NS`;
+  if (ex === 'BSE') return `${ticker}.BO`;
+  return ticker;
+}
+
+function quoteToPrice(q) {
+  let price = num(q.regularMarketPrice);
+  if (price == null) return null;
+  let prev = num(q.regularMarketPreviousClose);
+  let currency = q.currency || '';
+  if (currency === 'GBp' || currency === 'GBX') {
+    // London quotes are in pence.
+    price /= 100;
+    prev = prev != null ? prev / 100 : null;
+    currency = 'GBP';
+  }
+  const at = q.regularMarketTime ? new Date(q.regularMarketTime).getTime() : null;
+  return {
+    price,
+    prevClose: prev,
+    changePct: num(q.regularMarketChangePercent),
+    currency: String(currency).toUpperCase(),
+    marketTime: Number.isFinite(at) ? at : null,
+  };
+}
+
+async function fetchQuotes(symbols) {
+  const out = {};
+  for (let i = 0; i < symbols.length; i += 40) {
+    const chunk = symbols.slice(i, i + 40);
+    try {
+      const res = await yfRetry(() => yahooFinance.quote(chunk, {}, YF_OPTS));
+      (Array.isArray(res) ? res : [res]).forEach(q => {
+        const p = q && q.symbol ? quoteToPrice(q) : null;
+        if (p) out[String(q.symbol).toUpperCase()] = p;
+      });
+    } catch (e) {
+      console.error('stockPrices yahoo error:', e && (e.message || e));
+    }
+  }
+  return out;
+}
+
+async function collectSymbols() {
+  const [tradesSnap, companiesSnap] = await Promise.all([
+    db.collection('trades').select('ticker', 'market', 'currency').get(),
+    db.collection('stockCompanies').select('ticker', 'exchange').get(),
+  ]);
+  const tradeKeys = {};
+  tradesSnap.forEach(d => {
+    const t = d.data();
+    const sym = yahooSymbolForTrade(t);
+    if (sym) tradeKeys[`${t.market}:${String(t.ticker).trim().toUpperCase()}`] = sym;
+  });
+  const companyKeys = {};
+  companiesSnap.forEach(d => {
+    const sym = yahooSymbolForCompany(d.data());
+    if (sym) companyKeys[d.id] = sym;
+  });
+  return { tradeKeys, companyKeys };
+}
+
+async function refreshPrices(ref) {
+  const { tradeKeys, companyKeys } = await collectSymbols();
+  const symbols = [...new Set([...Object.values(tradeKeys), ...Object.values(companyKeys)])];
+  const prices = symbols.length ? await fetchQuotes(symbols) : {};
+
+  // Indian stocks listed only on BSE: retry missing .NS symbols as .BO.
+  const retry = symbols.filter(s => !prices[s] && s.endsWith('.NS'));
+  if (retry.length) {
+    const bo = await fetchQuotes(retry.map(s => s.replace(/\.NS$/, '.BO')));
+    retry.forEach(s => {
+      const hit = bo[s.replace(/\.NS$/, '.BO')];
+      if (hit) prices[s] = hit;
+    });
+  }
+
+  const data = {
+    prices,
+    tradeKeys,
+    companyKeys,
+    missing: symbols.filter(s => !prices[s]),
+    fetchedAt: Date.now(),
+    lockUntil: 0,
+  };
+  await ref.set(data);
+  return data;
+}
+
+exports.stockPrices = onCall({ timeoutSeconds: 120 }, async request => {
+  const force = request.data?.force === true;
+  if (force) requireAuth(request);
+  const ref = db.doc(PRICES_DOC);
+  const now = Date.now();
+
+  // Decide inside a transaction so two people opening the page together
+  // trigger one Yahoo fetch, not two.
+  const { cached, shouldFetch, cooldown } = await db.runTransaction(async tx => {
+    const snap = await tx.get(ref);
+    const d = snap.exists ? snap.data() : null;
+    const fetchedAt = (d && d.fetchedAt) || 0;
+    const locked = d && d.lockUntil > now;
+    const due = fetchedAt < lastRefreshBoundary(now);
+    const forceOk = force && now - fetchedAt >= FORCE_COOLDOWN_MS;
+    const go = !locked && (due || forceOk);
+    if (go) tx.set(ref, { lockUntil: now + FETCH_LOCK_MS }, { merge: true });
+    return {
+      cached: d,
+      shouldFetch: go,
+      cooldown: force && !forceOk ? FORCE_COOLDOWN_MS - (now - fetchedAt) : 0,
+    };
+  });
+
+  let data = cached;
+  let note = '';
+  if (shouldFetch) {
+    try {
+      data = await refreshPrices(ref);
+    } catch (e) {
+      console.error('stockPrices refresh failed:', e && (e.stack || e.message || e));
+      await ref.set({ lockUntil: 0 }, { merge: true });
+      note = 'Could not refresh prices right now; showing the last saved prices.';
+    }
+  } else if (cooldown > 0) {
+    note = `Prices were just refreshed. Try again in ${Math.ceil(cooldown / 1000)}s.`;
+  }
+
+  const d = data || {};
+  return {
+    prices: d.prices || {},
+    tradeKeys: d.tradeKeys || {},
+    // Company list is internal to the dashboard; guests don't get it.
+    companyKeys: request.auth ? d.companyKeys || {} : {},
+    missing: d.missing || [],
+    fetchedAt: d.fetchedAt || null,
+    refreshed: shouldFetch && !note,
+    note,
+  };
+});
