@@ -1,9 +1,17 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import PropTypes from 'prop-types';
 import { getSnapshot, saveSnapshot, saveCompany, suggestSign } from 'src/services/stocks/stocks';
 import { callFunction } from 'src/services/connector/functions';
 import { useLivePrices, priceForCompany } from 'src/services/stocks/livePrices';
 import LtpBar from './LtpBar';
+import { subscribeTrades } from 'src/services/stocks/tradeJournal';
+import {
+  JournalStocks,
+  CompanyTimeline,
+  buildJournalStocks,
+  journalSymbol,
+  companyMatchesStock,
+} from './JournalStocks';
 
 const SIGN_CYCLE = { '': '+', '+': '-', '-': '' };
 
@@ -43,6 +51,32 @@ const CompanyAnalysis = ({ parameters, companies, onCompaniesChange }) => {
   const company = companies.find(c => c.id === companyId) || null;
   const live = useLivePrices();
   const quote = priceForCompany(live, company);
+
+  // Every trade in the Trade Journal (all users) — drives the stock list,
+  // the company picker and the selected company's timeline.
+  const [trades, setTrades] = useState(null);
+  useEffect(() => subscribeTrades(setTrades, () => setTrades([])), []);
+  const journalStocks = useMemo(() => buildJournalStocks(trades), [trades]);
+  const linkedCompany = useCallback(
+    st => companies.find(c => companyMatchesStock(c, st, journalSymbol(live, st))),
+    [companies, live]
+  );
+  const unlinkedStocks = journalStocks.filter(st => !linkedCompany(st));
+  const companyTrades = useMemo(() => {
+    if (!company) return [];
+    const keys = new Set(
+      journalStocks
+        .filter(st => companyMatchesStock(company, st, journalSymbol(live, st)))
+        .map(st => st.key)
+    );
+    return (trades || []).filter(t =>
+      keys.has(
+        `${t.market}:${String(t.ticker || '')
+          .trim()
+          .toUpperCase()}`
+      )
+    );
+  }, [company, journalStocks, trades, live]);
 
   // Debounced symbol search.
   useEffect(() => {
@@ -187,8 +221,42 @@ const CompanyAnalysis = ({ parameters, companies, onCompaniesChange }) => {
     setCompanyId(saved.id);
   };
 
+  // A stock from the Trade Journal: open it, adding it as a company if needed.
+  const handlePickJournalStock = async stock => {
+    const symbol = journalSymbol(live, stock);
+    const existing = linkedCompany(stock);
+    if (existing) {
+      setCompanyId(existing.id);
+      return;
+    }
+    const exchange =
+      stock.market === 'IN' ? (symbol.endsWith('.BO') ? 'BSE' : 'NSE') : stock.market || '';
+    try {
+      const saved = await saveCompany({
+        name: stock.name || stock.ticker,
+        ticker: symbol,
+        exchange,
+        sector: '',
+      });
+      await onCompaniesChange();
+      setCompanyId(saved.id);
+      setMsg({ type: 'info', text: `Added ${stock.name || stock.ticker} from the Trade Journal.` });
+    } catch (e) {
+      setMsg({ type: 'danger', text: `Could not add ${stock.ticker}: ${e.message || e}` });
+    }
+  };
+
   return (
     <div className="stk-card">
+      <JournalStocks
+        stocks={journalStocks}
+        loading={trades === null}
+        live={live}
+        companies={companies}
+        activeId={companyId}
+        onPick={handlePickJournalStock}
+      />
+
       {/* Controls */}
       <div className="row g-3 align-items-end mb-3">
         <div className="col-md-5">
@@ -197,7 +265,15 @@ const CompanyAnalysis = ({ parameters, companies, onCompaniesChange }) => {
             <select
               className="form-select"
               value={companyId}
-              onChange={e => setCompanyId(e.target.value)}
+              onChange={e => {
+                const v = e.target.value;
+                if (v.startsWith('journal:')) {
+                  const st = journalStocks.find(x => `journal:${x.key}` === v);
+                  if (st) handlePickJournalStock(st);
+                } else {
+                  setCompanyId(v);
+                }
+              }}
             >
               <option value="">Select a company…</option>
               {companies.map(c => (
@@ -206,6 +282,15 @@ const CompanyAnalysis = ({ parameters, companies, onCompaniesChange }) => {
                   {c.sector ? ` · ${c.sector}` : ''}
                 </option>
               ))}
+              {unlinkedStocks.length > 0 && (
+                <optgroup label="From the Trade Journal">
+                  {unlinkedStocks.map(st => (
+                    <option key={st.key} value={`journal:${st.key}`}>
+                      {st.name ? `${st.name} (${st.ticker})` : st.ticker}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
             </select>
             <button
               type="button"
@@ -416,6 +501,9 @@ const CompanyAnalysis = ({ parameters, companies, onCompaniesChange }) => {
           {source && <p className="stk-note mb-0">Source of current values: {source}</p>}
         </div>
       )}
+
+      {/* Everything anyone logged about this company in the Trade Journal */}
+      {company && <CompanyTimeline company={company} trades={companyTrades} />}
     </div>
   );
 };
