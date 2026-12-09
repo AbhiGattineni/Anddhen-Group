@@ -4,6 +4,7 @@ import { getSnapshot, saveSnapshot, saveCompany, suggestSign } from 'src/service
 import { callFunction } from 'src/services/connector/functions';
 import { useLivePrices, priceForCompany } from 'src/services/stocks/livePrices';
 import LtpBar from './LtpBar';
+import BulkWatchlist from './BulkWatchlist';
 import { subscribeTrades } from 'src/services/stocks/tradeJournal';
 import { subscribeWatchlist, addToWatchlist } from 'src/services/stocks/watchlist';
 import { useAuth } from 'src/hooks/useAuth';
@@ -38,6 +39,7 @@ const CompanyAnalysis = ({ parameters, companies, onCompaniesChange }) => {
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState(null);
   const [showAdd, setShowAdd] = useState(false);
+  const [showBulk, setShowBulk] = useState(false);
   const [newCompany, setNewCompany] = useState({
     name: '',
     ticker: '',
@@ -331,6 +333,15 @@ const CompanyAnalysis = ({ parameters, companies, onCompaniesChange }) => {
             >
               + Add
             </button>
+            <button
+              type="button"
+              className="btn btn-outline-secondary text-nowrap"
+              onClick={() => setShowBulk(b => !b)}
+              disabled={!user}
+              title="Paste many company names and add them all to the watchlist"
+            >
+              Bulk add
+            </button>
           </div>
         </div>
         <div className="col-md-3">
@@ -361,6 +372,16 @@ const CompanyAnalysis = ({ parameters, companies, onCompaniesChange }) => {
           </button>
         </div>
       </div>
+
+      {showBulk && user && (
+        <BulkWatchlist
+          user={user}
+          companies={companies}
+          watchlist={watchlist}
+          onCompaniesChange={onCompaniesChange}
+          onClose={() => setShowBulk(false)}
+        />
+      )}
 
       {showAdd && (
         <div className="mb-3 p-3 bg-light rounded">
