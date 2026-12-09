@@ -736,3 +736,33 @@
   color: #1d4ed8;
   background: #dbeafe;
 }
+
+/* ---- Performance table ---- */
+.pf-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.pf-table th {
+  white-space: nowrap;
+  font-size: 0.8rem;
+}
+.pf-sort {
+  border: 0;
+  background: none;
+  padding: 0;
+  font-weight: 600;
+  color: inherit;
+}
+.pf-name {
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}

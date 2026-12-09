@@ -4,11 +4,13 @@ import CompanyAnalysis from './CompanyAnalysis';
 import ParameterManager from './ParameterManager';
 import SectorDashboard from './SectorDashboard';
 import TradeJournal from './TradeJournal';
+import PerformanceTable from './PerformanceTable';
 import './Stocks.css';
 
 const TABS = [
   { id: 'journal', label: 'Trade Journal' },
   { id: 'analysis', label: 'Company Analysis' },
+  { id: 'performance', label: 'Performance' },
   { id: 'sectors', label: 'Sector Dashboard' },
   { id: 'params', label: 'Parameters' },
 ];
@@ -85,6 +87,7 @@ const Stocks = () => {
               onCompaniesChange={refreshCompanies}
             />
           )}
+          {tab === 'performance' && <PerformanceTable companies={companies} />}
           {tab === 'sectors' && <SectorDashboard companies={companies} parameters={parameters} />}
           {tab === 'params' && (
             <ParameterManager parameters={parameters} onChange={refreshParameters} />

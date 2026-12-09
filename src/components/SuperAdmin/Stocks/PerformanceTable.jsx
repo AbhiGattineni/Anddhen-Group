@@ -1,0 +1,344 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import PropTypes from 'prop-types';
+import { subscribeTrades, marketLabel } from 'src/services/stocks/tradeJournal';
+import { subscribeWatchlist } from 'src/services/stocks/watchlist';
+import { useLivePrices, priceForTrade, priceForCompany } from 'src/services/stocks/livePrices';
+import { buildJournalStocks, journalSymbol, companyMatchesStock } from './JournalStocks';
+import LtpBar from './LtpBar';
+
+/**
+ * Performance: one row per stock on the Stocks card (Trade Journal stocks and
+ * Company Analysis companies, merged). The start is the first entry in the
+ * stock's log — its earliest trade or its watchlist entry, whichever came
+ * first — compared with the latest traded price (LTP). Downloadable as CSV.
+ */
+
+const dayMs = day => (day ? new Date(`${day}T12:00:00`).getTime() : 0);
+const fmtDate = ms =>
+  ms
+    ? new Date(ms).toLocaleDateString(undefined, {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+      })
+    : '';
+const isoDate = ms => (ms ? new Date(ms).toISOString().slice(0, 10) : '');
+const fmtNum = n =>
+  n == null
+    ? '—'
+    : n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+function buildRows({ trades, companies, watchlist, live }) {
+  const rows = [];
+  const usedCompanies = new Set();
+
+  // Trade Journal stocks (linked to a Company Analysis company when one matches).
+  buildJournalStocks(trades).forEach(st => {
+    const symbol = journalSymbol(live, st);
+    const company = companies.find(c => companyMatchesStock(c, st, symbol));
+    if (company) usedCompanies.add(company.id);
+    const its = (trades || []).filter(
+      t =>
+        `${t.market}:${String(t.ticker || '')
+          .trim()
+          .toUpperCase()}` === st.key
+    );
+    const first = its.reduce(
+      (a, t) => (!a || dayMs(t.tradeDate) < dayMs(a.tradeDate) ? t : a),
+      null
+    );
+    let start = first
+      ? {
+          at: dayMs(first.tradeDate),
+          price: Number(first.price),
+          currency: first.currency,
+          how: `${first.side === 'buy' ? 'Buy' : 'Sell'} · ${first.alias || 'trader'}`,
+        }
+      : null;
+    const w = company && watchlist[company.id];
+    if (w && (!start || w.addedAt < start.at)) {
+      start = {
+        at: w.addedAt,
+        price: Number(w.price),
+        currency: w.currency,
+        how: `Watchlist · ${w.alias}`,
+      };
+    }
+    rows.push({
+      id: st.key,
+      ticker: st.ticker,
+      name: st.name || company?.name || '',
+      market: marketLabel(st.market),
+      source: company ? 'Trade Journal + Company Analysis' : 'Trade Journal',
+      start,
+      quote: priceForTrade(live, st) || priceForCompany(live, company),
+    });
+  });
+
+  // Company Analysis companies with no Trade Journal trades.
+  companies
+    .filter(c => !usedCompanies.has(c.id))
+    .forEach(c => {
+      const w = watchlist[c.id];
+      rows.push({
+        id: `c:${c.id}`,
+        ticker: String(c.ticker || '').toUpperCase() || '—',
+        name: c.name || '',
+        market: c.exchange || '',
+        source: w ? 'Watchlist' : 'Company Analysis',
+        start: w
+          ? {
+              at: w.addedAt,
+              price: Number(w.price),
+              currency: w.currency,
+              how: `Watchlist · ${w.alias}`,
+            }
+          : null,
+        quote: priceForCompany(live, c),
+      });
+    });
+
+  return rows.map(r => {
+    const q = r.quote;
+    const sameCcy =
+      q && r.start && (!q.currency || !r.start.currency || q.currency === r.start.currency);
+    const change = sameCcy ? q.price - r.start.price : null;
+    const pct = sameCcy && r.start.price ? (change / r.start.price) * 100 : null;
+    return {
+      ...r,
+      currency: r.start?.currency || q?.currency || '',
+      ltp: q ? q.price : null,
+      ltpAt: q ? q.marketTime || live.fetchedAt || null : null,
+      change,
+      pct,
+    };
+  });
+}
+
+const COLUMNS = [
+  { key: 'ticker', label: 'Stock' },
+  { key: 'source', label: 'Source' },
+  { key: 'added', label: 'Date added' },
+  { key: 'start', label: 'Start price', num: true },
+  { key: 'ltp', label: 'LTP', num: true },
+  { key: 'ltpAt', label: 'LTP date' },
+  { key: 'change', label: 'Profit / loss', num: true },
+  { key: 'pct', label: '%', num: true },
+];
+
+const sortValue = (r, key) => {
+  switch (key) {
+    case 'added':
+      return r.start?.at ?? null;
+    case 'start':
+      return r.start?.price ?? null;
+    case 'ticker':
+    case 'source':
+      return String(r[key] || '').toLowerCase();
+    default:
+      return r[key] ?? null;
+  }
+};
+
+function csvCell(v) {
+  if (v == null) return '';
+  const s = String(v);
+  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+function downloadCsv(rows) {
+  const head = [
+    'Ticker',
+    'Company',
+    'Market',
+    'Source',
+    'First log entry',
+    'Date added',
+    'Currency',
+    'Start price',
+    'LTP',
+    'LTP date',
+    'Profit/Loss',
+    'Profit/Loss %',
+  ];
+  const round = n => (n == null ? '' : Math.round(n * 100) / 100);
+  const lines = rows.map(r =>
+    [
+      r.ticker,
+      r.name,
+      r.market,
+      r.source,
+      r.start?.how || '',
+      isoDate(r.start?.at),
+      r.currency,
+      round(r.start?.price),
+      round(r.ltp),
+      isoDate(r.ltpAt),
+      round(r.change),
+      round(r.pct),
+    ]
+      .map(csvCell)
+      .join(',')
+  );
+  // BOM so Excel reads the file as UTF-8 (₹ and other symbols in names).
+  const BOM = String.fromCharCode(0xfeff);
+  const blob = new Blob([`${BOM}${[head.join(','), ...lines].join('\r\n')}`], {
+    type: 'text/csv;charset=utf-8',
+  });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `stocks-performance-${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export default function PerformanceTable({ companies }) {
+  const live = useLivePrices();
+  const [trades, setTrades] = useState(null);
+  const [watchlist, setWatchlist] = useState({});
+  const [q, setQ] = useState('');
+  const [sort, setSort] = useState({ key: 'pct', dir: 'desc' });
+
+  useEffect(() => subscribeTrades(setTrades, () => setTrades([])), []);
+  useEffect(() => subscribeWatchlist(setWatchlist, () => setWatchlist({})), []);
+
+  const rows = useMemo(
+    () => buildRows({ trades, companies, watchlist, live }),
+    [trades, companies, watchlist, live]
+  );
+
+  const shown = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    const list = needle
+      ? rows.filter(
+          r => r.ticker.toLowerCase().includes(needle) || r.name.toLowerCase().includes(needle)
+        )
+      : rows;
+    const dir = sort.dir === 'asc' ? 1 : -1;
+    return [...list].sort((a, b) => {
+      const va = sortValue(a, sort.key);
+      const vb = sortValue(b, sort.key);
+      if (va == null && vb == null) return 0;
+      if (va == null) return 1; // blanks last
+      if (vb == null) return -1;
+      return va < vb ? -dir : va > vb ? dir : 0;
+    });
+  }, [rows, q, sort]);
+
+  const gainers = rows.filter(r => r.change > 0).length;
+  const losers = rows.filter(r => r.change < 0).length;
+  const toggleSort = key =>
+    setSort(s => ({ key, dir: s.key === key && s.dir === 'desc' ? 'asc' : 'desc' }));
+  const cls = n => (n > 0 ? 'up' : n < 0 ? 'down' : '');
+  const sign = n => (n > 0 ? '+' : n < 0 ? '−' : '');
+
+  return (
+    <div className="stk-card">
+      <LtpBar live={live} canRefresh />
+
+      <div className="pf-head">
+        <div>
+          <strong>{rows.length}</strong> stocks
+          <span className="ltp-pnl up ms-3">{gainers} up</span>
+          <span className="ltp-pnl down ms-2">{losers} down</span>
+        </div>
+        <div className="d-flex gap-2">
+          <input
+            className="form-control form-control-sm"
+            placeholder="Filter stocks"
+            value={q}
+            onChange={e => setQ(e.target.value)}
+            style={{ maxWidth: 200 }}
+          />
+          <button
+            type="button"
+            className="btn btn-sm btn-outline-success text-nowrap"
+            disabled={!shown.length}
+            onClick={() => downloadCsv(shown)}
+            title="Download as a CSV file (opens in Excel / Google Sheets)"
+          >
+            <i className="bi bi-file-earmark-spreadsheet me-1" />
+            Download Excel (CSV)
+          </button>
+        </div>
+      </div>
+
+      {trades === null ? (
+        <div className="text-muted py-3">Loading…</div>
+      ) : shown.length === 0 ? (
+        <div className="text-muted py-3">No stocks yet.</div>
+      ) : (
+        <div className="table-responsive">
+          <table className="table table-sm align-middle pf-table">
+            <thead>
+              <tr>
+                {COLUMNS.map(c => (
+                  <th
+                    key={c.key}
+                    className={c.num ? 'text-end' : ''}
+                    aria-sort={
+                      sort.key === c.key
+                        ? sort.dir === 'asc'
+                          ? 'ascending'
+                          : 'descending'
+                        : 'none'
+                    }
+                  >
+                    <button type="button" className="pf-sort" onClick={() => toggleSort(c.key)}>
+                      {c.label}
+                      {sort.key === c.key && (
+                        <i
+                          className={`bi bi-caret-${sort.dir === 'asc' ? 'up' : 'down'}-fill ms-1`}
+                        />
+                      )}
+                    </button>
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map(r => (
+                <tr key={r.id}>
+                  <td>
+                    <div className="fw-semibold">{r.ticker}</div>
+                    <div className="small text-muted pf-name">
+                      {r.name}
+                      {r.market ? ` · ${r.market}` : ''}
+                    </div>
+                  </td>
+                  <td className="small">
+                    {r.source}
+                    {r.start?.how && <div className="text-muted">{r.start.how}</div>}
+                  </td>
+                  <td className="small text-nowrap">{fmtDate(r.start?.at) || '—'}</td>
+                  <td className="text-end tabular-nums text-nowrap">
+                    {r.start ? `${r.currency} ${fmtNum(r.start.price)}` : '—'}
+                  </td>
+                  <td className="text-end tabular-nums text-nowrap">{fmtNum(r.ltp)}</td>
+                  <td className="small text-nowrap text-muted">{fmtDate(r.ltpAt) || '—'}</td>
+                  <td className={`text-end tabular-nums text-nowrap ltp-pnl ${cls(r.change)}`}>
+                    {r.change == null ? '—' : `${sign(r.change)}${fmtNum(Math.abs(r.change))}`}
+                  </td>
+                  <td className={`text-end tabular-nums text-nowrap ltp-pnl ${cls(r.pct)}`}>
+                    {r.pct == null ? '—' : `${sign(r.pct)}${Math.abs(r.pct).toFixed(2)}%`}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="stk-note mb-0">
+            Start price = the first entry in the stock&apos;s log (its earliest trade or its
+            watchlist entry). Profit/loss is per share against the latest traded price.
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+PerformanceTable.propTypes = {
+  companies: PropTypes.array.isRequired,
+};
