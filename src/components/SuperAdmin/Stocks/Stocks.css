@@ -575,3 +575,140 @@
     animation: none;
   }
 }
+
+/* ---- Trade Journal stocks in Company Analysis ---- */
+.js-panel {
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin-bottom: 14px;
+  background: #fff;
+}
+.js-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.js-search {
+  max-width: 180px;
+}
+.js-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+.js-chip {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  min-width: 120px;
+  max-width: 220px;
+  padding: 6px 10px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #f8fafc;
+  text-align: left;
+  font-size: 0.8rem;
+  line-height: 1.25;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease;
+}
+.js-chip:hover {
+  border-color: #94a3b8;
+  background: #fff;
+}
+.js-chip.on {
+  border-color: #1e40af;
+  background: #eff6ff;
+}
+.js-ticker {
+  font-weight: 700;
+  font-size: 0.88rem;
+}
+.js-name {
+  color: #475569;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.js-meta .up {
+  color: #15803d;
+  font-weight: 600;
+}
+.js-meta .down {
+  color: #b91c1c;
+  font-weight: 600;
+}
+
+/* ---- Company timeline (Trade Journal activity) ---- */
+.ct-panel {
+  margin-top: 22px;
+  padding-top: 16px;
+  border-top: 1px solid #e2e8f0;
+}
+.ct-list {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 14px;
+  border-left: 2px solid #e2e8f0;
+}
+.ct-item {
+  position: relative;
+  display: flex;
+  gap: 12px;
+  padding: 8px 0 12px 10px;
+}
+.ct-item::before {
+  content: '';
+  position: absolute;
+  left: -21px;
+  top: 13px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #fff;
+  border: 2px solid #94a3b8;
+}
+.ct-item.trade.buy::before {
+  border-color: #15803d;
+  background: #dcfce7;
+}
+.ct-item.trade.sell::before {
+  border-color: #b91c1c;
+  background: #fee2e2;
+}
+.ct-when {
+  flex: 0 0 92px;
+  font-size: 0.8rem;
+  color: #64748b;
+  padding-top: 2px;
+}
+.ct-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 0.9rem;
+}
+.ct-text {
+  margin-top: 4px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: #1e293b;
+}
+@media (max-width: 576px) {
+  .ct-item {
+    flex-direction: column;
+    gap: 2px;
+  }
+  .ct-when {
+    flex-basis: auto;
+  }
+}

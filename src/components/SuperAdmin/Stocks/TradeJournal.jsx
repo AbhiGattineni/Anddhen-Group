@@ -99,7 +99,8 @@ Votes.propTypes = {
 // ---------------------------------------------------------------- symbol type-ahead
 
 // Text input that suggests listed securities worldwide as you type. Picking one
-// fills ticker, company, market and currency together; free typing still works.
+// fills ticker, company, market and currency together. The trade form only
+// accepts a stock picked from this list (typing alone won't save).
 function SymbolInput({ value, onChange, onPick, placeholder, maxLength, upper, label }) {
   const [list, setList] = useState([]);
   const [openList, setOpenList] = useState(false);
@@ -225,6 +226,7 @@ const EMPTY = {
   tradeDate: '',
   description: '',
   sourceUrl: '',
+  picked: false,
 };
 
 function TradeForm({ show, trade, onClose, onSave }) {
@@ -248,12 +250,15 @@ function TradeForm({ show, trade, onClose, onSave }) {
             tradeDate: trade.tradeDate,
             description: trade.description || '',
             sourceUrl: trade.sourceUrl || '',
+            picked: true, // an existing trade's stock was already chosen
           }
-        : { ...EMPTY, tradeDate: today() }
+        : { ...EMPTY, tradeDate: today(), picked: false }
     );
   }, [show, trade]);
 
   const set = k => e => setF(p => ({ ...p, [k]: e.target.value }));
+  // Typing in the ticker/company box un-picks the stock until one is chosen again.
+  const typeStock = k => e => setF(p => ({ ...p, [k]: e.target.value, picked: false }));
   const setMarket = e => {
     const m = MARKETS.find(x => x.id === e.target.value);
     setF(p => ({ ...p, market: m.id, currency: m.currency || p.currency }));
@@ -266,11 +271,13 @@ function TradeForm({ show, trade, onClose, onSave }) {
       companyName: r.name || p.companyName,
       market: r.market,
       currency: r.currency || p.currency,
+      picked: true,
     }));
 
   const submit = async e => {
     e.preventDefault();
-    if (!f.ticker.trim()) return setError('Enter the ticker.');
+    if (!f.ticker.trim() || !f.picked)
+      return setError('Choose the stock from the dropdown list (type a ticker or company name).');
     if (!(Number(f.price) > 0)) return setError('Enter the price per share.');
     if (!(Number(f.quantity) > 0)) return setError('Enter the quantity.');
     if (!/^[A-Za-z]{3,5}$/.test(f.currency.trim()))
@@ -317,7 +324,12 @@ function TradeForm({ show, trade, onClose, onSave }) {
           <Row className="g-3">
             <Col md={6}>
               <Form.Label className="fw-semibold">Market</Form.Label>
-              <Form.Select value={f.market} onChange={setMarket}>
+              <Form.Select
+                value={f.market}
+                onChange={setMarket}
+                disabled={f.picked}
+                title={f.picked ? 'Set by the stock you picked' : undefined}
+              >
                 {MARKETS.map(m => (
                   <option key={m.id} value={m.id}>
                     {m.label}
@@ -329,13 +341,23 @@ function TradeForm({ show, trade, onClose, onSave }) {
               <Form.Label className="fw-semibold">Ticker</Form.Label>
               <SymbolInput
                 value={f.ticker}
-                onChange={set('ticker')}
+                onChange={typeStock('ticker')}
                 onPick={pickSymbol}
-                placeholder="AAPL, RELIANCE…"
+                placeholder="Search AAPL, RELIANCE…"
                 maxLength={20}
                 upper
                 label="Ticker"
               />
+              <Form.Text className={f.picked ? 'text-success' : 'text-muted'}>
+                {f.picked ? (
+                  <>
+                    <i className="bi bi-check-circle me-1" />
+                    Selected
+                  </>
+                ) : (
+                  'Pick from the list'
+                )}
+              </Form.Text>
             </Col>
             <Col md={3} xs={6}>
               <Form.Label className="fw-semibold">Trade date</Form.Label>
@@ -348,11 +370,11 @@ function TradeForm({ show, trade, onClose, onSave }) {
             </Col>
             <Col md={6}>
               <Form.Label className="fw-semibold">
-                Company <span className="text-muted fw-normal">(optional)</span>
+                Company <span className="text-muted fw-normal">(or search by name)</span>
               </Form.Label>
               <SymbolInput
                 value={f.companyName}
-                onChange={set('companyName')}
+                onChange={typeStock('companyName')}
                 onPick={pickSymbol}
                 placeholder="Start typing — e.g. Apple, Reliance"
                 maxLength={100}
@@ -364,6 +386,8 @@ function TradeForm({ show, trade, onClose, onSave }) {
               <Form.Control
                 value={f.currency}
                 onChange={set('currency')}
+                disabled={f.picked && Boolean(f.currency)}
+                title={f.picked ? 'Set by the stock you picked' : undefined}
                 list="tj-currencies"
                 maxLength={5}
                 style={{ textTransform: 'uppercase' }}
