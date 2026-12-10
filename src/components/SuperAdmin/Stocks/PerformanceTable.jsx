@@ -3,16 +3,14 @@ import PropTypes from 'prop-types';
 import {
   subscribeTrades,
   marketLabel,
-  getMyAlias,
   ensureMyAlias,
-  subscribeMyHoldings,
   createTrade,
   updateTrade,
   deleteTrade,
 } from 'src/services/stocks/tradeJournal';
 import TradeForm from './TradeForm';
 import BulkTrades from './BulkTrades';
-import { useAuth } from 'src/hooks/useAuth';
+import { useMyPortfolio } from 'src/services/stocks/useMyPortfolio';
 import { subscribeWatchlist } from 'src/services/stocks/watchlist';
 import { useLivePrices, priceForTrade, priceForCompany } from 'src/services/stocks/livePrices';
 import { buildJournalStocks, journalSymbol, companyMatchesStock } from './JournalStocks';
@@ -201,6 +199,23 @@ export function withPosition(row, myTrades, holdings) {
   };
 }
 
+/** My investments: my own trades only, with real positions from my holdings. */
+export function buildMyRows({ trades, me, holdings, companies, live }) {
+  if (!me || !trades) return [];
+  const mine = trades.filter(t => t.aliasId === me.aliasId);
+  const keyOf = t =>
+    `${t.market}:${String(t.ticker || '')
+      .trim()
+      .toUpperCase()}`;
+  return buildRows({ trades: mine, companies, watchlist: {}, live, journalOnly: true }).map(row =>
+    withPosition(
+      row,
+      mine.filter(t => keyOf(t) === row.id),
+      holdings
+    )
+  );
+}
+
 const sortValue = (r, key) => {
   switch (key) {
     case 'added':
@@ -280,30 +295,11 @@ function downloadCsv(rows, label = 'all') {
 
 export default function PerformanceTable({ companies, onOpenCompany, canEdit }) {
   const live = useLivePrices();
-  const { user } = useAuth();
+  // Alias and private quantities of the signed-in user.
+  const { user, me, setMe, holdings } = useMyPortfolio();
   // "all" = everyone's trades + the watchlist; "mine" = only my own trades.
   const [view, setView] = useState('all');
-  const [me, setMe] = useState(undefined); // undefined = loading, null = no alias yet
-  useEffect(() => {
-    if (!user) {
-      setMe(null);
-      return;
-    }
-    setMe(undefined);
-    getMyAlias(user.uid)
-      .then(a => setMe(a || null))
-      .catch(() => setMe(null));
-  }, [user]);
   const [trades, setTrades] = useState(null);
-  // My real quantities ({ tradeId: qty }) — private, readable only by me.
-  const [holdings, setHoldings] = useState({});
-  useEffect(() => {
-    if (!user) {
-      setHoldings({});
-      return undefined;
-    }
-    return subscribeMyHoldings(user.uid, setHoldings, () => setHoldings({}));
-  }, [user]);
   // My investments: log, bulk-import, edit and delete my own trades here.
   const [form, setForm] = useState({ show: false, trade: null });
   const [showBulk, setShowBulk] = useState(false);
@@ -358,26 +354,7 @@ export default function PerformanceTable({ companies, onOpenCompany, canEdit }) 
 
   const rows = useMemo(() => {
     if (view === 'mine') {
-      if (!me || trades === null) return [];
-      const mine = trades.filter(t => t.aliasId === me.aliasId);
-      return buildRows({
-        trades: mine,
-        companies,
-        watchlist: {},
-        live,
-        journalOnly: true,
-      }).map(row =>
-        withPosition(
-          row,
-          mine.filter(
-            t =>
-              `${t.market}:${String(t.ticker || '')
-                .trim()
-                .toUpperCase()}` === row.id
-          ),
-          holdings
-        )
-      );
+      return buildMyRows({ trades, me, holdings, companies, live });
     }
     return buildRows({ trades, companies, watchlist, live });
   }, [view, me, trades, companies, watchlist, live, holdings]);

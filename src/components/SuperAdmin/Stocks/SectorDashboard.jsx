@@ -6,7 +6,8 @@ import { subscribeTrades } from 'src/services/stocks/tradeJournal';
 import { subscribeWatchlist } from 'src/services/stocks/watchlist';
 import { useLivePrices } from 'src/services/stocks/livePrices';
 import { callFunction } from 'src/services/connector/functions';
-import { buildRows, openTarget } from './PerformanceTable';
+import { buildRows, buildMyRows, openTarget } from './PerformanceTable';
+import { useMyPortfolio } from 'src/services/stocks/useMyPortfolio';
 import LtpBar from './LtpBar';
 import { mapSector, OTHER, SECTORS } from 'src/services/stocks/sectors';
 
@@ -41,10 +42,13 @@ function verdictFor(score) {
 
 /**
  * Allocation: of all the money in the stocks shown, how much is in each sector
- * and each stock. Every stock is discussed as 1 share, so its invested amount
- * is its start price and its value is its latest price. Only the main currency
+ * and each stock. All stocks: every stock as 1 share (start price → LTP).
+ * My investments: my real quantities (qty × avg price → qty × LTP). Only the main currency
  * (the one most stocks use) is counted — currencies are never added together.
  */
+// Money in a stock: my real amount (qty × avg) in My investments, else 1 share.
+const costOf = st => (st.invested != null ? st.invested : st.start.price);
+
 function withAllocation(list) {
   const n = {};
   list.forEach(s =>
@@ -56,25 +60,25 @@ function withAllocation(list) {
   const inCcy = st => st.start && st.currency === ccy;
   const all = list.flatMap(s => s.stocks).filter(inCcy);
   const tot = {
-    invested: all.reduce((a, st) => a + st.start.price, 0),
-    value: all.filter(st => st.change != null).reduce((a, st) => a + st.start.price + st.change, 0),
+    invested: all.reduce((a, st) => a + costOf(st), 0),
+    value: all.filter(st => st.change != null).reduce((a, st) => a + costOf(st) + st.change, 0),
     count: all.length,
   };
   return list.map(s => {
     const mine = s.stocks.filter(inCcy);
     const priced = mine.filter(st => st.change != null);
-    const invested = mine.reduce((a, st) => a + st.start.price, 0);
-    const cost = priced.reduce((a, st) => a + st.start.price, 0);
-    const value = priced.reduce((a, st) => a + st.start.price + st.change, 0);
+    const invested = mine.reduce((a, st) => a + costOf(st), 0);
+    const cost = priced.reduce((a, st) => a + costOf(st), 0);
+    const value = priced.reduce((a, st) => a + costOf(st) + st.change, 0);
     return {
       ...s,
       stocks: s.stocks.map(st =>
         inCcy(st)
           ? {
               ...st,
-              invested: st.start.price,
-              ofSector: invested ? (st.start.price / invested) * 100 : null,
-              ofAll: tot.invested ? (st.start.price / tot.invested) * 100 : null,
+              invested: costOf(st),
+              ofSector: invested ? (costOf(st) / invested) * 100 : null,
+              ofAll: tot.invested ? (costOf(st) / tot.invested) * 100 : null,
             }
           : { ...st, invested: null, ofSector: null, ofAll: null }
       ),
@@ -123,6 +127,9 @@ const SectorDashboard = ({ companies, parameters, onCompaniesChange, onOpenCompa
   const [open, setOpen] = useState(null);
   const [classifying, setClassifying] = useState(false);
   const [msg, setMsg] = useState(null);
+  // "all" = everyone's stocks as 1 share each; "mine" = my real investments.
+  const [view, setView] = useState('all');
+  const { user, me, holdings } = useMyPortfolio();
   // Filters
   const [q, setQ] = useState('');
   const [sectorF, setSectorF] = useState('');
@@ -197,7 +204,11 @@ const SectorDashboard = ({ companies, parameters, onCompaniesChange, onOpenCompa
     if (trades === null || snapshots === null) return null;
     const pairs = snapshotPairs(snapshots);
     const needle = q.trim().toLowerCase();
-    const rows = buildRows({ trades, companies, watchlist, live }).filter(r => {
+    const base =
+      view === 'mine'
+        ? buildMyRows({ trades, me, holdings, companies, live })
+        : buildRows({ trades, companies, watchlist, live });
+    const rows = base.filter(r => {
       if (
         needle &&
         !r.ticker.toLowerCase().includes(needle) &&
@@ -273,6 +284,9 @@ const SectorDashboard = ({ companies, parameters, onCompaniesChange, onOpenCompa
     resultF,
     sortBy,
     hideOther,
+    view,
+    me,
+    holdings,
   ]);
   const filtersOn = !!(q || sectorF || resultF || hideOther || sortBy !== 'return');
   const clearFilters = () => {
@@ -282,6 +296,38 @@ const SectorDashboard = ({ companies, parameters, onCompaniesChange, onOpenCompa
     setSortBy('return');
     setHideOther(false);
   };
+  const viewToggle = (
+    <div className="pf-views">
+      <div className="tj-seg" role="tablist" aria-label="Whose stocks">
+        {[
+          ['all', 'All stocks', 'bi-people'],
+          ['mine', 'My investments', 'bi-person'],
+        ].map(([id, label, icon]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={view === id}
+            className={`tj-seg-btn${view === id ? ' on' : ''}`}
+            onClick={() => {
+              setView(id);
+              setOpen(null);
+            }}
+          >
+            <i className={`bi ${icon} me-1`} />
+            {label}
+          </button>
+        ))}
+      </div>
+      <span className="small text-muted">
+        {view === 'all'
+          ? 'Everyone’s stocks and the watchlist, each counted as 1 share.'
+          : me
+            ? `Your own trades with your real quantities, as ${me.alias} (only you see this).`
+            : 'Your own trades with your real quantities.'}
+      </span>
+    </div>
+  );
   const filterBar = (
     <div className="stk-filters">
       <div className="tj-search">
@@ -347,13 +393,21 @@ const SectorDashboard = ({ companies, parameters, onCompaniesChange, onOpenCompa
 
   if (sectors === null) return <div className="stk-card text-muted">Loading sectors…</div>;
   if (sectors.length === 0) {
+    const mineMsg = !user
+      ? 'Log in to see your own sector split.'
+      : me === undefined
+        ? 'Loading…'
+        : 'You haven’t logged any trades yet — add them in Performance → My investments.';
     return (
       <div className="stk-card">
-        {filterBar}
+        {viewToggle}
+        {view === 'all' || filtersOn ? filterBar : null}
         <div className="text-muted">
           {filtersOn
             ? 'No stocks match these filters.'
-            : 'No stocks yet — log trades in Performance → My investments.'}
+            : view === 'mine'
+              ? mineMsg
+              : 'No stocks yet — log trades in Performance → My investments.'}
         </div>
       </div>
     );
@@ -367,6 +421,7 @@ const SectorDashboard = ({ companies, parameters, onCompaniesChange, onOpenCompa
   return (
     <div className="sec-wrap">
       <div className="stk-card">
+        {viewToggle}
         <LtpBar live={live} canRefresh />
         {filterBar}
         <div className="sec-kpis">
@@ -418,7 +473,9 @@ const SectorDashboard = ({ companies, parameters, onCompaniesChange, onOpenCompa
             <div>
               <h6 className="stk-card-title">Sector performance</h6>
               <p className="stk-card-sub">
-                Average profit/loss per share since each stock&apos;s first log entry.
+                {view === 'mine'
+                  ? 'Average return of your stocks in each sector, on your average buy price.'
+                  : 'Average profit/loss per share since each stock’s first log entry.'}
               </p>
             </div>
           </div>
@@ -520,7 +577,11 @@ const SectorDashboard = ({ companies, parameters, onCompaniesChange, onOpenCompa
                 <div className="sec-alloc">
                   <div className="sec-alloc-head">
                     <span>Allocation</span>
-                    <small>out of all investments shown · {s.alloc.ccy} · 1 share each</small>
+                    <small>
+                      {view === 'mine'
+                        ? `out of all your investments · ${s.alloc.ccy} · your quantities`
+                        : `out of all investments shown · ${s.alloc.ccy} · 1 share each`}
+                    </small>
                   </div>
                   <div className="sec-alloc-bar" aria-hidden="true">
                     <span style={{ width: `${s.alloc.ofInvested || 0}%` }} />
