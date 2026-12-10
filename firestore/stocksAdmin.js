@@ -175,9 +175,12 @@ async function sectors() {
       const hit = (await search(c.ticker)).find(
         h => String(h.symbol).toUpperCase() === String(c.ticker).toUpperCase()
       );
-      if (hit && (hit.longname || hit.shortname)) {
-        name = String(hit.longname || hit.shortname).slice(0, 100);
+      const found = (hit && (hit.longname || hit.shortname)) || (await chart(c.ticker))?.name;
+      if (found) {
+        name = String(found).slice(0, 100);
         console.log(`  name: ${c.name || '—'} → ${name}`);
+      } else {
+        console.log(`  name: no Yahoo name for ${c.ticker}`);
       }
       await sleep(250);
     }
