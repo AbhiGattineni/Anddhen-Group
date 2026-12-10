@@ -122,7 +122,7 @@ export const Ati = () => {
                   <div className="col-md-6 mb-4">
                     <Card className="shadow border-0 h-100">
                       <Card.Body className="text-center d-flex flex-column">
-                        <Card.Title>Stocks &amp; Trade Journal</Card.Title>
+                        <Card.Title>Stocks</Card.Title>
                         <Card.Text className="flex-grow-1">
                           Real trades and why they were made, live prices, performance since each
                           entry and sector views — with company logs and votes. Log in to share your

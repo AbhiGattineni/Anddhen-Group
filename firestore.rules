@@ -429,6 +429,17 @@ service cloud.firestore {
         && request.resource.data.value in [1, -1];
       allow delete: if signedIn() && resource.data.uid == request.auth.uid;
     }
+    // --- tradeHoldings: the real quantity of a trade, private to its author.
+    //     The public trade always says 1 share; only the owner reads this.
+    match /tradeHoldings/{tradeId} {
+      allow read, delete: if signedIn() && resource.data.uid == request.auth.uid;
+      allow create, update: if signedIn()
+        && request.resource.data.keys().hasOnly(['uid', 'quantity', 'updatedAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.quantity is number
+        && request.resource.data.quantity > 0 && request.resource.data.quantity <= 1000000000
+        && getAfter(/databases/$(database)/documents/tradeOwners/$(tradeId)).data.uid == request.auth.uid;
+    }
     match /tradeFollows/{uid} {
       allow read, write: if signedIn() && request.auth.uid == uid;
     }
@@ -464,13 +475,14 @@ service cloud.firestore {
       allow read: if !(col in ['Status_updates', 'timesheetEntries', 'jiraTickets', 'jiraMeta', 'financeAnalyses',
                                'financePrefs', 'tradeAliases', 'tradeAliasOwners', 'tradeOwners',
                                'trades', 'tradeVotes', 'tradeFollows', 'stockPrices',
-                               'stockWatchlist', 'companyLogs'])
+                               'stockWatchlist', 'companyLogs', 'tradeHoldings'])
         && signedIn();
       allow create, update, delete: if !(col in ['User', 'Status_updates', 'timesheetEntries', 'jiraTickets', 'jiraMeta',
                                                   'financeAnalyses', 'financePrefs',
                                                   'tradeAliases', 'tradeAliasOwners', 'tradeOwners',
                                                   'trades', 'tradeVotes', 'tradeFollows',
-                                                  'stockPrices', 'stockWatchlist', 'companyLogs'])
+                                                  'stockPrices', 'stockWatchlist', 'companyLogs',
+                                                  'tradeHoldings'])
         && (adminWritable(col) ? isAdminish() : signedIn());
     }
   }

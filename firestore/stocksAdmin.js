@@ -9,9 +9,10 @@
  *       give every company and Trade Journal trade a sector from the shared
  *       list (src/services/stocks/sectors.js): firestore/sector-overrides.json
  *       first, then Yahoo's sector/industry, else "Other". Dry run unless --apply.
- *   node firestore/stocksAdmin.js one-share [--apply]
- *       set every Trade Journal trade to 1 share (stocks are discussed per
- *       share). Prints only counts — no tickers, aliases or quantities.
+ *   node firestore/stocksAdmin.js private-qty [--apply]
+ *       move each trade's real quantity into tradeHoldings/{tradeId} (private
+ *       to its author) and set the public trade to 1 share. Prints only
+ *       counts — no tickers, aliases or quantities (workflow logs are public).
  */
 const admin = require('firebase-admin');
 const fs = require('fs');
@@ -229,21 +230,40 @@ async function sectors() {
   );
 }
 
-async function oneShare() {
+async function privateQty() {
   const trades = await db.collection('trades').get();
   const todo = trades.docs.filter(d => d.data().quantity !== 1);
-  console.log(`${apply ? 'APPLY' : 'DRY RUN'} · ${todo.length} of ${trades.size} trades to set to 1 share`);
-  if (!apply) return;
-  for (let i = 0; i < todo.length; i += 400) {
+  console.log(
+    `${apply ? 'APPLY' : 'DRY RUN'} · ${todo.length} of ${trades.size} trades hold a quantity to make private`
+  );
+  let moved = 0;
+  let noOwner = 0;
+  for (const d of todo) {
+    const owner = await db.doc(`tradeOwners/${d.id}`).get();
+    const uid = owner.exists ? owner.data().uid : null;
+    if (!uid) {
+      noOwner += 1;
+      continue;
+    }
+    moved += 1;
+    if (!apply) continue;
+    const qty = Number(d.data().quantity);
     const batch = db.batch();
-    todo.slice(i, i + 400).forEach(d => batch.update(d.ref, { quantity: 1 }));
+    batch.set(db.doc(`tradeHoldings/${d.id}`), {
+      uid,
+      quantity: Number.isFinite(qty) && qty > 0 ? qty : 1,
+      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+    });
+    batch.update(d.ref, { quantity: 1 });
     await batch.commit();
   }
-  console.log(`Updated ${todo.length} trades.`);
+  console.log(
+    `${apply ? 'Moved' : 'Would move'} ${moved} · without an owner record (left as is): ${noOwner}`
+  );
 }
 
 (async () => {
-  if (mode === 'one-share') await oneShare();
+  if (mode === 'private-qty') await privateQty();
   else if (mode === 'list') await list();
   else if (mode === 'lookup')
     await lookup(
@@ -254,7 +274,7 @@ async function oneShare() {
     );
   else if (mode === 'sectors') await sectors();
   else {
-    console.error('Usage: stocksAdmin.js list | lookup "a;b" | sectors [--apply] | one-share [--apply]');
+    console.error('Usage: stocksAdmin.js list | lookup "a;b" | sectors [--apply] | private-qty [--apply]');
     process.exit(1);
   }
   process.exit(0);

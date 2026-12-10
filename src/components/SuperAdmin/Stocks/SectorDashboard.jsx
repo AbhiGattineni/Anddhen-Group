@@ -8,7 +8,6 @@ import { useLivePrices } from 'src/services/stocks/livePrices';
 import { callFunction } from 'src/services/connector/functions';
 import { buildRows, openTarget } from './PerformanceTable';
 import LtpBar from './LtpBar';
-import SectorAllocation from './SectorAllocation';
 import { mapSector, OTHER, SECTORS } from 'src/services/stocks/sectors';
 
 /**
@@ -39,6 +38,68 @@ function verdictFor(score) {
   if (score >= -0.45) return { key: 'weak', label: 'Weak' };
   return { key: 'avoid', label: 'Avoid' };
 }
+
+/**
+ * Allocation: of all the money in the stocks shown, how much is in each sector
+ * and each stock. Every stock is discussed as 1 share, so its invested amount
+ * is its start price and its value is its latest price. Only the main currency
+ * (the one most stocks use) is counted — currencies are never added together.
+ */
+function withAllocation(list) {
+  const n = {};
+  list.forEach(s =>
+    s.stocks.forEach(st => {
+      if (st.start && st.currency) n[st.currency] = (n[st.currency] || 0) + 1;
+    })
+  );
+  const ccy = Object.keys(n).sort((a, b) => n[b] - n[a])[0] || '';
+  const inCcy = st => st.start && st.currency === ccy;
+  const all = list.flatMap(s => s.stocks).filter(inCcy);
+  const tot = {
+    invested: all.reduce((a, st) => a + st.start.price, 0),
+    value: all.filter(st => st.change != null).reduce((a, st) => a + st.start.price + st.change, 0),
+    count: all.length,
+  };
+  return list.map(s => {
+    const mine = s.stocks.filter(inCcy);
+    const priced = mine.filter(st => st.change != null);
+    const invested = mine.reduce((a, st) => a + st.start.price, 0);
+    const cost = priced.reduce((a, st) => a + st.start.price, 0);
+    const value = priced.reduce((a, st) => a + st.start.price + st.change, 0);
+    return {
+      ...s,
+      stocks: s.stocks.map(st =>
+        inCcy(st)
+          ? {
+              ...st,
+              invested: st.start.price,
+              ofSector: invested ? (st.start.price / invested) * 100 : null,
+              ofAll: tot.invested ? (st.start.price / tot.invested) * 100 : null,
+            }
+          : { ...st, invested: null, ofSector: null, ofAll: null }
+      ),
+      alloc: {
+        ccy,
+        count: mine.length,
+        totCount: tot.count,
+        invested,
+        totInvested: tot.invested,
+        value,
+        priced: priced.length,
+        totValue: tot.value,
+        ofInvested: tot.invested ? (invested / tot.invested) * 100 : null,
+        ofValue: tot.value && priced.length ? (value / tot.value) * 100 : null,
+        ret: cost ? ((value - cost) / cost) * 100 : null,
+      },
+    };
+  });
+}
+
+const fmtAmt = (n, ccy) =>
+  `${ccy === 'INR' ? '₹' : ccy === 'USD' ? '$' : `${ccy} `}${Number(n).toLocaleString(undefined, {
+    maximumFractionDigits: 0,
+  })}`;
+const share = n => (n == null ? '—' : `${n.toFixed(1)}%`);
 
 /** Latest and previous snapshot per company. */
 function snapshotPairs(snapshots) {
@@ -165,7 +226,7 @@ const SectorDashboard = ({ companies, parameters, onCompaniesChange, onOpenCompa
         values: pair?.latest.values || {},
       });
     });
-    return Object.entries(groups)
+    const list = Object.entries(groups)
       .map(([name, stocks]) => {
         const withPct = stocks.filter(s => s.pct != null);
         const scores = stocks.map(s => s.score).filter(s => s != null);
@@ -198,6 +259,7 @@ const SectorDashboard = ({ companies, parameters, onCompaniesChange, onOpenCompa
         if (sortBy === 'score') return (b.score ?? -1e9) - (a.score ?? -1e9);
         return (b.avgPct ?? -1e9) - (a.avgPct ?? -1e9);
       });
+    return withAllocation(list);
   }, [
     trades,
     snapshots,
@@ -291,7 +353,7 @@ const SectorDashboard = ({ companies, parameters, onCompaniesChange, onOpenCompa
         <div className="text-muted">
           {filtersOn
             ? 'No stocks match these filters.'
-            : 'No stocks yet — add some from Performance or the Trade Journal.'}
+            : 'No stocks yet — log trades in Performance → My investments.'}
         </div>
       </div>
     );
@@ -387,20 +449,6 @@ const SectorDashboard = ({ companies, parameters, onCompaniesChange, onOpenCompa
         </div>
       )}
 
-      <SectorAllocation
-        sectors={sectors}
-        onPick={name => {
-          setOpen(name);
-          setTimeout(
-            () =>
-              document
-                .getElementById(`sec-${name.replace(/\W+/g, '-')}`)
-                ?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
-            50
-          );
-        }}
-      />
-
       <div className="sec-grid">
         {sectors.map(s => {
           const v = verdictFor(s.score);
@@ -468,6 +516,56 @@ const SectorDashboard = ({ companies, parameters, onCompaniesChange, onOpenCompa
                 <i className={`bi bi-chevron-${isOpen ? 'up' : 'down'} ms-1`} />
               </button>
 
+              {isOpen && s.alloc.count > 0 && (
+                <div className="sec-alloc">
+                  <div className="sec-alloc-head">
+                    <span>Allocation</span>
+                    <small>out of all investments shown · {s.alloc.ccy} · 1 share each</small>
+                  </div>
+                  <div className="sec-alloc-bar" aria-hidden="true">
+                    <span style={{ width: `${s.alloc.ofInvested || 0}%` }} />
+                  </div>
+                  <div className="sec-alloc-facts">
+                    <div>
+                      <span>Share of invested</span>
+                      <strong>{share(s.alloc.ofInvested)}</strong>
+                      <small>
+                        {fmtAmt(s.alloc.invested, s.alloc.ccy)} of{' '}
+                        {fmtAmt(s.alloc.totInvested, s.alloc.ccy)}
+                      </small>
+                    </div>
+                    <div>
+                      <span>Share of current value</span>
+                      <strong>{share(s.alloc.ofValue)}</strong>
+                      <small>
+                        {s.alloc.priced
+                          ? `${fmtAmt(s.alloc.value, s.alloc.ccy)} of ${fmtAmt(
+                              s.alloc.totValue,
+                              s.alloc.ccy
+                            )}`
+                          : 'No prices yet'}
+                      </small>
+                    </div>
+                    <div>
+                      <span>Stocks</span>
+                      <strong>
+                        {s.alloc.count} of {s.alloc.totCount}
+                      </strong>
+                      <small>
+                        {share(s.alloc.totCount ? (s.alloc.count / s.alloc.totCount) * 100 : null)}{' '}
+                        of all stocks
+                      </small>
+                    </div>
+                    <div>
+                      <span>Sector return</span>
+                      <strong className={`ltp-pnl ${cls(s.alloc.ret)}`}>
+                        {pctText(s.alloc.ret)}
+                      </strong>
+                      <small>on {s.alloc.priced} priced</small>
+                    </div>
+                  </div>
+                </div>
+              )}
               {isOpen && (
                 <div className="table-responsive">
                   <table className="table table-sm stk-table align-middle mb-0">
@@ -475,6 +573,9 @@ const SectorDashboard = ({ companies, parameters, onCompaniesChange, onOpenCompa
                       <tr>
                         <th>#</th>
                         <th>Stock</th>
+                        <th className="text-end">Invested</th>
+                        <th className="text-end">% of sector</th>
+                        <th className="text-end">% of all</th>
                         <th className="text-end">P/L %</th>
                         <th>Fundamentals</th>
                       </tr>
@@ -495,6 +596,13 @@ const SectorDashboard = ({ companies, parameters, onCompaniesChange, onOpenCompa
                               {st.industry ? ` · ${st.industry}` : ''}
                             </div>
                           </td>
+                          <td className="text-end text-nowrap tabular-nums">
+                            {st.invested == null ? '—' : fmtAmt(st.invested, s.alloc.ccy)}
+                          </td>
+                          <td className="text-end text-nowrap tabular-nums">
+                            {share(st.ofSector)}
+                          </td>
+                          <td className="text-end text-nowrap tabular-nums">{share(st.ofAll)}</td>
                           <td className={`text-end text-nowrap ltp-pnl ${cls(st.pct)}`}>
                             {pctText(st.pct)}
                           </td>
@@ -514,9 +622,9 @@ const SectorDashboard = ({ companies, parameters, onCompaniesChange, onOpenCompa
         })}
       </div>
       <p className="stk-note mb-0">
-        Sectors come from Company Analysis and the Trade Journal (Yahoo Finance when not set);
-        unsure ones are in Other. “Fundamentals” is the average Company Analysis recommendation of
-        the sector&apos;s stocks — rule-based on your Parameters, not investment advice.
+        Sectors come from the companies and logged trades (Yahoo Finance when not set); unsure ones
+        are in Other. “Fundamentals” is the average Company Analysis recommendation of the
+        sector&apos;s stocks — rule-based on your Parameters, not investment advice.
       </p>
     </div>
   );

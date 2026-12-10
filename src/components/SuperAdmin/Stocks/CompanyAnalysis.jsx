@@ -413,8 +413,7 @@ const CompanyAnalysis = ({ target, onHide, companies, onCompaniesChange, canEdit
         {canEdit && journalStock && !company && (
           <div className="ca-panel d-flex flex-wrap gap-2 align-items-center justify-content-between">
             <span className="small text-muted">
-              Only in the Trade Journal so far. Track it as a company to set its sector and add
-              logs.
+              Only in logged trades so far. Track it as a company to set its sector and add logs.
             </span>
             <button
               type="button"
