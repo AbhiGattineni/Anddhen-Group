@@ -17,6 +17,10 @@ on:
         description: 'Name shown as "added by" in the timeline'
         type: string
         default: 'Watchlist import'
+      remove:
+        description: 'Instead of importing, remove these tickers (comma-separated, e.g. MATANGI.NS,ENCUBE.NS)'
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -68,9 +72,14 @@ jobs:
         env:
           GCLOUD_PROJECT: anddhen
           ALIAS: ${{ inputs.alias }}
+          REMOVE: ${{ inputs.remove }}
         run: |
-          node firestore/importWatchlist.js --alias "$ALIAS" \
-            ${{ inputs.apply && '--apply' || '' }}
+          if [ -n "$REMOVE" ]; then
+            node firestore/importWatchlist.js --remove "$REMOVE" ${{ inputs.apply && '--apply' || '' }}
+          else
+            node firestore/importWatchlist.js --alias "$ALIAS" \
+              ${{ inputs.apply && '--apply' || '' }}
+          fi
 
       - name: Remove credentials from the runner
         if: always()

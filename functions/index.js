@@ -277,6 +277,43 @@ async function fetchFromYahoo(ticker, parameters) {
 }
 
 /**
+ * companyProfiles({ tickers }) -> { profiles: { [ticker]: { name, sector, industry } } }
+ * Name/sector/industry from Yahoo (summaryProfile, no key) for the Sectors tab.
+ * Read-only: the client saves what it gets, under its own Firestore rules.
+ */
+exports.companyProfiles = onCall({ timeoutSeconds: 120 }, async request => {
+  requireAuth(request);
+  const tickers = [
+    ...new Set(((request.data && request.data.tickers) || []).map(t => String(t).trim())),
+  ]
+    .filter(Boolean)
+    .slice(0, 80);
+  const profiles = {};
+  const one = async ticker => {
+    try {
+      const qs = await yfRetry(() =>
+        yahooFinance.quoteSummary(ticker, { modules: ['summaryProfile', 'price'] }, YF_OPTS)
+      );
+      const prof = (qs && qs.summaryProfile) || {};
+      const price = (qs && qs.price) || {};
+      const type = price.quoteType;
+      const name = price.longName || price.shortName || '';
+      const sector = prof.sector || (type === 'ETF' || type === 'MUTUALFUND' ? 'ETFs & Funds' : '');
+      if (sector || name) {
+        profiles[ticker] = { name, sector, industry: prof.industry || '' };
+      }
+    } catch (e) {
+      console.warn('companyProfiles', ticker, e && e.message);
+    }
+  };
+  // A few at a time to stay polite with Yahoo.
+  for (let i = 0; i < tickers.length; i += 5) {
+    await Promise.all(tickers.slice(i, i + 5).map(one));
+  }
+  return { profiles };
+});
+
+/**
  * searchSymbols — typeahead company/ticker search across US + India (and other)
  * exchanges via Yahoo Finance (yahoo-finance2, NO API key). Ranks US + India first.
  */

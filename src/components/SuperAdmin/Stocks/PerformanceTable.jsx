@@ -28,7 +28,7 @@ const fmtNum = n =>
     ? '—'
     : n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-function buildRows({ trades, companies, watchlist, live }) {
+export function buildRows({ trades, companies, watchlist, live }) {
   const rows = [];
   const usedCompanies = new Set();
 
@@ -66,6 +66,7 @@ function buildRows({ trades, companies, watchlist, live }) {
     }
     rows.push({
       id: st.key,
+      companyId: company?.id || null,
       ticker: st.ticker,
       name: st.name || company?.name || '',
       market: marketLabel(st.market),
@@ -82,6 +83,7 @@ function buildRows({ trades, companies, watchlist, live }) {
       const w = watchlist[c.id];
       rows.push({
         id: `c:${c.id}`,
+        companyId: c.id,
         ticker: String(c.ticker || '').toUpperCase() || '—',
         name: c.name || '',
         market: c.exchange || '',
