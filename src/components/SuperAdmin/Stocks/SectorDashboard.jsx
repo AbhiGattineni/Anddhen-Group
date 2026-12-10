@@ -414,7 +414,15 @@ const SectorDashboard = ({ companies, parameters, onCompaniesChange, onOpenCompa
   }
 
   const ranked = sectors.filter(s => s.name !== OTHER && s.avgPct != null);
-  const maxAbs = Math.max(1, ...ranked.map(s => Math.abs(s.avgPct)));
+  // Scale to the 90th-percentile move so one outlier can't squash every
+  // other bar to zero width; bars past the scale are capped and marked.
+  const absSorted = ranked.map(s => Math.abs(s.avgPct)).sort((a, b) => a - b);
+  const maxAbs = Math.max(1, absSorted[Math.floor((absSorted.length - 1) * 0.9)] || 0);
+  const barStyle = v => {
+    const w = Math.min(50, (Math.abs(v) / maxAbs) * 50);
+    const width = v === 0 ? '0px' : `max(3px, ${w}%)`;
+    return v >= 0 ? { left: '50%', width } : { left: `calc(50% - ${width})`, width };
+  };
   const totalStocks = sectors.reduce((a, s) => a + s.stocks.length, 0);
   const paramName = k => parameters.find(p => p.key === k)?.name || k;
 
@@ -492,11 +500,10 @@ const SectorDashboard = ({ companies, parameters, onCompaniesChange, onOpenCompa
                 <span className="sec-bar-track">
                   <span className="sec-bar-mid" />
                   <span
-                    className={`sec-bar-fill ${cls(s.avgPct)}`}
-                    style={{
-                      width: `${(Math.abs(s.avgPct) / maxAbs) * 50}%`,
-                      [s.avgPct >= 0 ? 'left' : 'right']: '50%',
-                    }}
+                    className={`sec-bar-fill ${cls(s.avgPct)}${
+                      Math.abs(s.avgPct) > maxAbs ? ' over' : ''
+                    }`}
+                    style={barStyle(s.avgPct)}
                   />
                 </span>
                 <span className={`sec-bar-val ltp-pnl ${cls(s.avgPct)}`}>{pctText(s.avgPct)}</span>
@@ -651,7 +658,14 @@ const SectorDashboard = ({ companies, parameters, onCompaniesChange, onOpenCompa
                         >
                           <td className="text-muted small">{i + 1}</td>
                           <td>
-                            <div className="fw-semibold">{st.ticker}</div>
+                            <div className="fw-semibold">
+                              {st.ofAll != null && (
+                                <span className="alloc-chip" title="Share of total investment">
+                                  {st.ofAll.toFixed(1)}%
+                                </span>
+                              )}
+                              {st.ticker}
+                            </div>
                             <div className="small text-muted">
                               {st.name}
                               {st.industry ? ` · ${st.industry}` : ''}

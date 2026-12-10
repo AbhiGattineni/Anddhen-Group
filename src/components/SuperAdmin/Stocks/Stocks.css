@@ -1814,3 +1814,25 @@
   color: var(--s-muted);
   font-variant-numeric: tabular-nums;
 }
+.sec-bar-fill.over {
+  opacity: 0.85;
+  background-image: repeating-linear-gradient(
+    -45deg,
+    transparent 0 4px,
+    rgba(255, 255, 255, 0.35) 4px 7px
+  );
+}
+.alloc-chip {
+  display: inline-block;
+  min-width: 3.4em;
+  margin-right: 6px;
+  padding: 0 5px;
+  border-radius: 6px;
+  background: #e0e7ff;
+  color: #3730a3;
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  vertical-align: 1px;
+}

@@ -359,6 +359,23 @@ export default function PerformanceTable({ companies, onOpenCompany, canEdit }) 
     return buildRows({ trades, companies, watchlist, live });
   }, [view, me, trades, companies, watchlist, live, holdings]);
 
+  // Each stock's share of the total invested (per currency, over all rows,
+  // not just the filtered ones). All stocks = 1-share basis; mine = real money.
+  const allocPct = useMemo(() => {
+    const tot = {};
+    const costOf = r => (r.invested != null ? r.invested : r.start?.price);
+    rows.forEach(r => {
+      const c = costOf(r);
+      if (r.currency && c > 0) tot[r.currency] = (tot[r.currency] || 0) + c;
+    });
+    const out = {};
+    rows.forEach(r => {
+      const c = costOf(r);
+      if (r.currency && c > 0 && tot[r.currency]) out[r.id] = (c / tot[r.currency]) * 100;
+    });
+    return out;
+  }, [rows]);
+
   const shown = useMemo(() => {
     const needle = q.trim().toLowerCase();
     const list = rows.filter(r => {
@@ -772,7 +789,14 @@ export default function PerformanceTable({ companies, onOpenCompany, canEdit }) 
                 >
                   <td className="pf-sno text-muted tabular-nums">{i + 1}</td>
                   <td>
-                    <div className="fw-semibold">{r.ticker}</div>
+                    <div className="fw-semibold">
+                      {allocPct[r.id] != null && (
+                        <span className="alloc-chip" title="Share of total investment">
+                          {allocPct[r.id].toFixed(1)}%
+                        </span>
+                      )}
+                      {r.ticker}
+                    </div>
                     <div className="small text-muted pf-name">
                       {r.name}
                       {r.market ? ` · ${r.market}` : ''}
