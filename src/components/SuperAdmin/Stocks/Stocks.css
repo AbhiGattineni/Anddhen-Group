@@ -1820,3 +1820,15 @@
     display: none;
   }
 }
+
+/* Performance: All stocks / My investments */
+.pf-views {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  align-items: center;
+  margin-bottom: 14px;
+}
+.pf-kpis {
+  margin: 12px 0 4px;
+}

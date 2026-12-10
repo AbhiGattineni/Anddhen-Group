@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import PropTypes from 'prop-types';
-import { subscribeTrades, marketLabel } from 'src/services/stocks/tradeJournal';
+import { subscribeTrades, marketLabel, getMyAlias } from 'src/services/stocks/tradeJournal';
+import { useAuth } from 'src/hooks/useAuth';
 import { subscribeWatchlist } from 'src/services/stocks/watchlist';
 import { useLivePrices, priceForTrade, priceForCompany } from 'src/services/stocks/livePrices';
 import { buildJournalStocks, journalSymbol, companyMatchesStock } from './JournalStocks';
@@ -29,7 +30,7 @@ const fmtNum = n =>
     ? '—'
     : n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-export function buildRows({ trades, companies, watchlist, live }) {
+export function buildRows({ trades, companies, watchlist, live, journalOnly = false }) {
   const rows = [];
   const usedCompanies = new Set();
 
@@ -83,8 +84,9 @@ export function buildRows({ trades, companies, watchlist, live }) {
     });
   });
 
-  // Company Analysis companies with no Trade Journal trades.
-  companies
+  // Company Analysis companies with no Trade Journal trades (not for a
+  // journal-only view such as "My investments").
+  (journalOnly ? [] : companies)
     .filter(c => !usedCompanies.has(c.id))
     .forEach(c => {
       const w = watchlist[c.id];
@@ -161,7 +163,7 @@ function csvCell(v) {
   return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
-function downloadCsv(rows) {
+function downloadCsv(rows, label = 'all') {
   const head = [
     'S.No',
     'Ticker',
@@ -207,7 +209,7 @@ function downloadCsv(rows) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `stocks-performance-${new Date().toISOString().slice(0, 10)}.csv`;
+  a.download = `stocks-performance-${label}-${new Date().toISOString().slice(0, 10)}.csv`;
   document.body.appendChild(a);
   a.click();
   a.remove();
@@ -216,6 +218,20 @@ function downloadCsv(rows) {
 
 export default function PerformanceTable({ companies, onOpenCompany, canEdit }) {
   const live = useLivePrices();
+  const { user } = useAuth();
+  // "all" = everyone's trades + the watchlist; "mine" = only my own trades.
+  const [view, setView] = useState('all');
+  const [me, setMe] = useState(undefined); // undefined = loading, null = no alias yet
+  useEffect(() => {
+    if (!user) {
+      setMe(null);
+      return;
+    }
+    setMe(undefined);
+    getMyAlias(user.uid)
+      .then(a => setMe(a || null))
+      .catch(() => setMe(null));
+  }, [user]);
   const [trades, setTrades] = useState(null);
   const [watchlist, setWatchlist] = useState({});
   const [q, setQ] = useState('');
@@ -228,10 +244,19 @@ export default function PerformanceTable({ companies, onOpenCompany, canEdit }) 
   useEffect(() => subscribeTrades(setTrades, () => setTrades([])), []);
   useEffect(() => subscribeWatchlist(setWatchlist, () => setWatchlist({})), []);
 
-  const rows = useMemo(
-    () => buildRows({ trades, companies, watchlist, live }),
-    [trades, companies, watchlist, live]
-  );
+  const rows = useMemo(() => {
+    if (view === 'mine') {
+      if (!me || trades === null) return [];
+      return buildRows({
+        trades: trades.filter(t => t.aliasId === me.aliasId),
+        companies,
+        watchlist: {},
+        live,
+        journalOnly: true,
+      });
+    }
+    return buildRows({ trades, companies, watchlist, live });
+  }, [view, me, trades, companies, watchlist, live]);
 
   const shown = useMemo(() => {
     const needle = q.trim().toLowerCase();
@@ -244,9 +269,10 @@ export default function PerformanceTable({ companies, onOpenCompany, canEdit }) 
         return false;
       if (sectorF && r.sector !== sectorF) return false;
       if (marketF && r.market !== marketF) return false;
-      if (sourceF === 'journal' && !r.source.startsWith('Trade Journal')) return false;
-      if (sourceF === 'watchlist' && r.source !== 'Watchlist') return false;
-      if (sourceF === 'company' && r.source !== 'Company Analysis') return false;
+      if (view === 'all' && sourceF === 'journal' && !r.source.startsWith('Trade Journal'))
+        return false;
+      if (view === 'all' && sourceF === 'watchlist' && r.source !== 'Watchlist') return false;
+      if (view === 'all' && sourceF === 'company' && r.source !== 'Company Analysis') return false;
       if (resultF === 'up' && !(r.change > 0)) return false;
       if (resultF === 'down' && !(r.change < 0)) return false;
       if (resultF === 'flat' && r.change !== 0) return false;
@@ -262,8 +288,27 @@ export default function PerformanceTable({ companies, onOpenCompany, canEdit }) 
       if (vb == null) return -1;
       return va < vb ? -dir : va > vb ? dir : 0;
     });
-  }, [rows, q, sort, sectorF, sourceF, resultF, marketF]);
+  }, [rows, q, sort, sectorF, sourceF, resultF, marketF, view]);
 
+  // Summary: every stock counts as 1 share, at its start price.
+  const summary = useMemo(() => {
+    const byCcy = {};
+    shown.forEach(r => {
+      if (!r.start || !r.currency) return;
+      const b = byCcy[r.currency] || { n: 0, invested: 0, cost: 0, value: 0, priced: 0 };
+      b.n += 1;
+      b.invested += r.start.price;
+      if (r.change != null) {
+        b.priced += 1;
+        b.cost += r.start.price;
+        b.value += r.start.price + r.change;
+      }
+      byCcy[r.currency] = b;
+    });
+    return Object.entries(byCcy)
+      .sort((a, b) => b[1].n - a[1].n)
+      .map(([ccy, b]) => ({ ccy, ...b, ret: b.cost ? ((b.value - b.cost) / b.cost) * 100 : null }));
+  }, [shown]);
   const gainers = shown.filter(r => r.change > 0).length;
   const losers = shown.filter(r => r.change < 0).length;
   const markets = useMemo(
@@ -283,9 +328,82 @@ export default function PerformanceTable({ companies, onOpenCompany, canEdit }) 
   const cls = n => (n > 0 ? 'up' : n < 0 ? 'down' : '');
   const sign = n => (n > 0 ? '+' : n < 0 ? '−' : '');
 
+  const money0 = (n, ccy) =>
+    `${ccy === 'INR' ? '₹' : ccy === 'USD' ? '$' : `${ccy} `}${Number(n).toLocaleString(undefined, {
+      maximumFractionDigits: 0,
+    })}`;
+  const needLogin = view === 'mine' && !user;
+  const noAlias = view === 'mine' && user && me === null;
+  const loadingMine = view === 'mine' && user && me === undefined;
+
   return (
     <div className="stk-card">
+      <div className="pf-views">
+        <div className="tj-seg" role="tablist" aria-label="Whose stocks">
+          {[
+            ['all', 'All stocks', 'Everyone’s trades and the watchlist'],
+            ['mine', 'My investments', 'Only the trades you logged'],
+          ].map(([id, label, hint]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={view === id}
+              title={hint}
+              className={`tj-seg-btn${view === id ? ' on' : ''}`}
+              onClick={() => {
+                setView(id);
+                setSourceF('');
+              }}
+            >
+              <i className={`bi ${id === 'all' ? 'bi-people' : 'bi-person'} me-1`} />
+              {label}
+            </button>
+          ))}
+        </div>
+        <span className="small text-muted">
+          {view === 'all'
+            ? 'Everyone’s Trade Journal stocks plus the watchlist.'
+            : me
+              ? `Only your trades, as ${me.alias}.`
+              : 'Only the trades you logged.'}
+        </span>
+      </div>
+
       <LtpBar live={live} canRefresh />
+
+      {summary.length > 0 && (
+        <div className="sec-kpis pf-kpis">
+          {summary.slice(0, 2).map(b => (
+            <React.Fragment key={b.ccy}>
+              <div className="sec-kpi">
+                <span>Invested{summary.length > 1 ? ` (${b.ccy})` : ''}</span>
+                <strong>{money0(b.invested, b.ccy)}</strong>
+                <small>
+                  {b.n} stock{b.n === 1 ? '' : 's'} × 1 share
+                </small>
+              </div>
+              <div className="sec-kpi">
+                <span>Current value{summary.length > 1 ? ` (${b.ccy})` : ''}</span>
+                <strong>{b.priced ? money0(b.value, b.ccy) : '—'}</strong>
+                {b.priced < b.n && <small>{b.n - b.priced} without a price yet</small>}
+              </div>
+              <div className="sec-kpi">
+                <span>Return{summary.length > 1 ? ` (${b.ccy})` : ''}</span>
+                <strong className={`ltp-pnl ${cls(b.ret)}`}>
+                  {b.ret == null ? '—' : `${sign(b.ret)}${Math.abs(b.ret).toFixed(2)}%`}
+                </strong>
+                {b.priced > 0 && (
+                  <small className={`ltp-pnl ${cls(b.value - b.cost)}`}>
+                    {sign(b.value - b.cost)}
+                    {money0(Math.abs(b.value - b.cost), b.ccy)}
+                  </small>
+                )}
+              </div>
+            </React.Fragment>
+          ))}
+        </div>
+      )}
 
       <div className="pf-head">
         <div>
@@ -310,7 +428,7 @@ export default function PerformanceTable({ companies, onOpenCompany, canEdit }) 
             type="button"
             className="btn btn-sm btn-outline-success text-nowrap"
             disabled={!shown.length}
-            onClick={() => downloadCsv(shown)}
+            onClick={() => downloadCsv(shown, view === 'mine' ? 'mine' : 'all')}
             title="Download as a CSV file (opens in Excel / Google Sheets)"
           >
             <i className="bi bi-file-earmark-spreadsheet me-1" />
@@ -354,17 +472,19 @@ export default function PerformanceTable({ companies, onOpenCompany, canEdit }) 
           <option value="flat">No change</option>
           <option value="noprice">No price yet</option>
         </select>
-        <select
-          className="form-select form-select-sm"
-          value={sourceF}
-          onChange={e => setSourceF(e.target.value)}
-          aria-label="Source"
-        >
-          <option value="">All sources</option>
-          <option value="journal">Trade Journal</option>
-          <option value="watchlist">Watchlist</option>
-          <option value="company">Company only</option>
-        </select>
+        {view === 'all' && (
+          <select
+            className="form-select form-select-sm"
+            value={sourceF}
+            onChange={e => setSourceF(e.target.value)}
+            aria-label="Source"
+          >
+            <option value="">All sources</option>
+            <option value="journal">Trade Journal</option>
+            <option value="watchlist">Watchlist</option>
+            <option value="company">Company only</option>
+          </select>
+        )}
         {markets.length > 1 && (
           <select
             className="form-select form-select-sm"
@@ -388,11 +508,25 @@ export default function PerformanceTable({ companies, onOpenCompany, canEdit }) 
         )}
       </div>
 
-      {trades === null ? (
+      {needLogin ? (
+        <div className="text-muted py-3">
+          <i className="bi bi-lock me-1" />
+          Log in to see the performance of your own investments.
+        </div>
+      ) : trades === null || loadingMine ? (
         <div className="text-muted py-3">Loading…</div>
+      ) : noAlias ? (
+        <div className="text-muted py-3">
+          You haven&apos;t logged any trades yet. Add them in the Trade Journal (one at a time or
+          with Bulk import) and they&apos;ll show here.
+        </div>
       ) : shown.length === 0 ? (
         <div className="text-muted py-3">
-          {rows.length ? 'No stocks match these filters.' : 'No stocks yet.'}
+          {rows.length
+            ? 'No stocks match these filters.'
+            : view === 'mine'
+              ? 'You haven’t logged any trades yet.'
+              : 'No stocks yet.'}
         </div>
       ) : (
         <div className="table-responsive">
