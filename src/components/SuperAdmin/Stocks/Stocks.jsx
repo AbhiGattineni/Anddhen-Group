@@ -8,11 +8,11 @@ import PerformanceTable from './PerformanceTable';
 import './Stocks.css';
 
 const TABS = [
-  { id: 'journal', label: 'Trade Journal' },
-  { id: 'analysis', label: 'Company Analysis' },
-  { id: 'performance', label: 'Performance' },
-  { id: 'sectors', label: 'Sector Dashboard' },
-  { id: 'params', label: 'Parameters' },
+  { id: 'journal', label: 'Trade Journal', icon: 'bi-journal-text' },
+  { id: 'analysis', label: 'Company Analysis', icon: 'bi-building' },
+  { id: 'performance', label: 'Performance', icon: 'bi-graph-up' },
+  { id: 'sectors', label: 'Sectors', icon: 'bi-grid-3x3-gap' },
+  { id: 'params', label: 'Parameters', icon: 'bi-sliders' },
 ];
 
 const Stocks = () => {
@@ -48,36 +48,53 @@ const Stocks = () => {
   }, [refreshParameters, refreshCompanies]);
 
   return (
-    <div className="stk-wrap container-fluid px-3 px-md-5">
-      <div className="py-3">
-        <h1 className="stk-title h3">Stocks</h1>
-        <p className="stk-subtitle">
-          Track company fundamentals quarter by quarter and gauge their health at a glance.
-        </p>
-      </div>
+    <div className="stk-wrap container-fluid px-3 px-md-4">
+      <header className="stk-header">
+        <span className="stk-header-icon">
+          <i className="bi bi-bar-chart-line" />
+        </span>
+        <div className="flex-grow-1">
+          <h1 className="stk-title">Stocks</h1>
+          <p className="stk-subtitle">
+            Log trades, track live prices and score companies on your own parameters.
+          </p>
+        </div>
+        {!loading && (
+          <div className="stk-kpis">
+            <span className="stk-kpi">
+              <strong>{companies.length}</strong> companies
+            </span>
+            <span className="stk-kpi">
+              <strong>{parameters.length}</strong> parameters
+            </span>
+          </div>
+        )}
+      </header>
+
+      <nav className="stk-tabs" role="tablist">
+        {TABS.map(t => (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.id}
+            className={`stk-tab ${tab === t.id ? 'active' : ''}`}
+            onClick={() => setTab(t.id)}
+          >
+            <i className={`bi ${t.icon}`} />
+            <span>{t.label}</span>
+          </button>
+        ))}
+      </nav>
 
       {error && tab !== 'journal' && <div className="alert alert-warning">{error}</div>}
-
-      <ul className="nav nav-pills gap-2 mb-3">
-        {TABS.map(t => (
-          <li className="nav-item" key={t.id}>
-            <button
-              type="button"
-              className={`nav-link ${tab === t.id ? 'active' : ''}`}
-              onClick={() => setTab(t.id)}
-            >
-              {t.label}
-            </button>
-          </li>
-        ))}
-      </ul>
 
       {/* The journal has its own data and access rules; it never waits on the
           fundamentals data below. */}
       {tab === 'journal' ? (
         <TradeJournal />
       ) : loading ? (
-        <div className="text-muted">Loading…</div>
+        <div className="stk-card text-muted">Loading…</div>
       ) : (
         <>
           {tab === 'analysis' && (

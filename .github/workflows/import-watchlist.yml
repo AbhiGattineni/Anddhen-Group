@@ -1,0 +1,77 @@
+# Adds the stocks in firestore/watchlist-import.json to Company Analysis and
+# the shared watchlist at today's price (one share each).
+#
+# Manual only — this writes production data, so it never runs on a push. The
+# default is a dry run that just lists the matched stocks and prices; set
+# apply=true to write. Never overwrites an existing watchlist entry.
+name: Import stock watchlist
+
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: 'Actually write (false = dry run, just list matches)'
+        type: boolean
+        default: false
+      alias:
+        description: 'Name shown as "added by" in the timeline'
+        type: string
+        default: 'Watchlist import'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: import-watchlist
+  cancel-in-progress: false
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install the Admin SDK
+        run: npm install --no-save --no-audit --no-fund firebase-admin@12
+
+      - name: Check the service account secret is present
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT" ]; then
+            echo "::error::FIREBASE_SERVICE_ACCOUNT is not set."
+            exit 1
+          fi
+
+      - name: Write service account credentials
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/firebase-service-account.json"
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/firebase-service-account.json" >> "$GITHUB_ENV"
+
+      - name: Confirm the key targets anddhen
+        run: |
+          node -e '
+            const sa = require(process.env.GOOGLE_APPLICATION_CREDENTIALS);
+            if (sa.project_id !== "anddhen") {
+              console.log("::error::Key belongs to \"" + sa.project_id + "\", not \"anddhen\".");
+              process.exit(1);
+            }
+          '
+
+      - name: Import
+        env:
+          GCLOUD_PROJECT: anddhen
+          ALIAS: ${{ inputs.alias }}
+        run: |
+          node firestore/importWatchlist.js --alias "$ALIAS" \
+            ${{ inputs.apply && '--apply' || '' }}
+
+      - name: Remove credentials from the runner
+        if: always()
+        run: rm -f "$RUNNER_TEMP/firebase-service-account.json"
