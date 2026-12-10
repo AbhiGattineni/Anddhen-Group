@@ -5,20 +5,18 @@ import { ensureDefaultParameters, listParameters, listCompanies } from 'src/serv
 import CompanyAnalysis from './CompanyAnalysis';
 import ParameterManager from './ParameterManager';
 import SectorDashboard from './SectorDashboard';
-import TradeJournal from './TradeJournal';
 import PerformanceTable from './PerformanceTable';
 import './Stocks.css';
 
 const TABS = [
-  { id: 'journal', label: 'Trade Journal', icon: 'bi-journal-text' },
   { id: 'performance', label: 'Performance', icon: 'bi-graph-up' },
   { id: 'sectors', label: 'Sectors', icon: 'bi-grid-3x3-gap' },
   { id: 'params', label: 'Parameters', icon: 'bi-sliders' },
 ];
 
 /**
- * Stocks: Trade Journal, Performance and Sectors, with Company Analysis as a
- * pop-up. Used in the dashboard and on the public /ati/stocks page; anyone can
+ * Stocks: Performance (all stocks / my investments, where trades are logged)
+ * and Sectors, with Company Analysis as a pop-up. Used in the dashboard and on the public /ati/stocks page; anyone can
  * read, signed-in users post trades and logs, and only admins edit companies,
  * sectors and Parameters.
  */
@@ -26,7 +24,7 @@ const Stocks = ({ isPublic = false }) => {
   const role = useRole();
   const canEdit = !!role && !role.loading && role.isAtLeast('admin');
   const tabs = TABS.filter(t => t.id !== 'params' || canEdit);
-  const [tab, setTab] = useState('journal');
+  const [tab, setTab] = useState('performance');
   // Company Analysis opens as a pop-up from a Performance or Sectors row.
   const [companyTarget, setCompanyTarget] = useState(null);
   const [parameters, setParameters] = useState([]);
@@ -100,13 +98,9 @@ const Stocks = ({ isPublic = false }) => {
         ))}
       </nav>
 
-      {error && tab !== 'journal' && <div className="alert alert-warning">{error}</div>}
+      {error && <div className="alert alert-warning">{error}</div>}
 
-      {/* The journal has its own data and access rules; it never waits on the
-          fundamentals data below. */}
-      {tab === 'journal' ? (
-        <TradeJournal />
-      ) : loading ? (
+      {loading ? (
         <div className="stk-card text-muted">Loading…</div>
       ) : (
         <>
