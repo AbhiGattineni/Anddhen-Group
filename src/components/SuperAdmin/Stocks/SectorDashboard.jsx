@@ -8,6 +8,7 @@ import { useLivePrices } from 'src/services/stocks/livePrices';
 import { callFunction } from 'src/services/connector/functions';
 import { buildRows, openTarget } from './PerformanceTable';
 import LtpBar from './LtpBar';
+import SectorAllocation from './SectorAllocation';
 import { mapSector, OTHER, SECTORS } from 'src/services/stocks/sectors';
 
 /**
@@ -386,12 +387,30 @@ const SectorDashboard = ({ companies, parameters, onCompaniesChange, onOpenCompa
         </div>
       )}
 
+      <SectorAllocation
+        sectors={sectors}
+        onPick={name => {
+          setOpen(name);
+          setTimeout(
+            () =>
+              document
+                .getElementById(`sec-${name.replace(/\W+/g, '-')}`)
+                ?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+            50
+          );
+        }}
+      />
+
       <div className="sec-grid">
         {sectors.map(s => {
           const v = verdictFor(s.score);
           const isOpen = open === s.name;
           return (
-            <div className={`stk-card sec-card ${isOpen ? 'open' : ''}`} key={s.name}>
+            <div
+              className={`stk-card sec-card ${isOpen ? 'open' : ''}`}
+              key={s.name}
+              id={`sec-${s.name.replace(/\W+/g, '-')}`}
+            >
               <div className="sec-card-head">
                 <div>
                   <div className="sec-name">{s.name}</div>
