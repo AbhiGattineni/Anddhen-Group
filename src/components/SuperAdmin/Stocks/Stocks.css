@@ -1270,7 +1270,7 @@
 }
 .sec-bar-row {
   display: grid;
-  grid-template-columns: minmax(110px, 200px) 1fr 80px;
+  grid-template-columns: minmax(150px, 260px) 1fr 80px;
   align-items: center;
   gap: 12px;
   border: 0;

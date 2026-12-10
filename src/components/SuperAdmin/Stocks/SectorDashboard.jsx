@@ -494,7 +494,14 @@ const SectorDashboard = ({ companies, parameters, onCompaniesChange, onOpenCompa
                 onClick={() => setOpen(s.name)}
                 title={`Show ${s.name}`}
               >
-                <span className="sec-bar-name">{s.name}</span>
+                <span className="sec-bar-name">
+                  {s.alloc?.ofInvested != null && (
+                    <span className="alloc-chip" title="Share of total investment">
+                      {s.alloc.ofInvested.toFixed(1)}%
+                    </span>
+                  )}
+                  {s.name}
+                </span>
                 <span className="sec-bar-track">
                   <span className="sec-bar-mid" />
                   <span
