@@ -65,7 +65,15 @@ export default function BulkTrades({ user, me, onAlias, myTrades, onClose }) {
 
   const currency = MARKETS.find(m => m.id === market)?.currency || 'INR';
   const already = useMemo(
-    () => new Set((myTrades || []).map(t => `${t.ticker}|${t.tradeDate}|${t.side}`)),
+    () =>
+      new Set(
+        (myTrades || []).map(
+          t =>
+            `${String(t.ticker || '')
+              .toUpperCase()
+              .replace(/\.(NS|BO)$/, '')}|${t.side}`
+        )
+      ),
     [myTrades]
   );
 
@@ -94,8 +102,9 @@ export default function BulkTrades({ user, me, onAlias, myTrades, onClose }) {
               .filter(Boolean)
               .join(' · '),
           };
-          if (already.has(`${r.ticker}|${r.tradeDate}|buy`))
-            return { ...next, error: 'Already in your journal' };
+          // One buy per stock is enough here: stocks already in the journal are left as they are.
+          if (already.has(`${r.ticker}|buy`))
+            return { ...next, error: 'Already in your journal, left as is' };
           return next;
         })
       );
