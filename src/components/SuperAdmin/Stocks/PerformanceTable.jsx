@@ -14,7 +14,6 @@ import { useMyPortfolio } from 'src/services/stocks/useMyPortfolio';
 import { subscribeWatchlist } from 'src/services/stocks/watchlist';
 import { useLivePrices, priceForTrade, priceForCompany } from 'src/services/stocks/livePrices';
 import { buildJournalStocks, journalSymbol, companyMatchesStock } from './JournalStocks';
-import LtpBar from './LtpBar';
 import { OTHER, SECTORS, sectorOf } from 'src/services/stocks/sectors';
 
 /**
@@ -541,8 +540,6 @@ export default function PerformanceTable({ companies, onOpenCompany, canEdit }) 
               : 'Only the trades you logged.'}
         </span>
       </div>
-
-      <LtpBar live={live} canRefresh />
 
       {summary.length > 0 && (
         <div className="sec-kpis pf-kpis">

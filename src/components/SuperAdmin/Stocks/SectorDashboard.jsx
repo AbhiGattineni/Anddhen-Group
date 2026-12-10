@@ -8,7 +8,6 @@ import { useLivePrices } from 'src/services/stocks/livePrices';
 import { callFunction } from 'src/services/connector/functions';
 import { buildRows, buildMyRows, openTarget } from './PerformanceTable';
 import { useMyPortfolio } from 'src/services/stocks/useMyPortfolio';
-import LtpBar from './LtpBar';
 import { mapSector, OTHER, SECTORS } from 'src/services/stocks/sectors';
 
 /**
@@ -430,7 +429,6 @@ const SectorDashboard = ({ companies, parameters, onCompaniesChange, onOpenCompa
     <div className="sec-wrap">
       <div className="stk-card">
         {viewToggle}
-        <LtpBar live={live} canRefresh />
         {filterBar}
         <div className="sec-kpis">
           <div className="sec-kpi">
