@@ -33,7 +33,7 @@ import AtiSubPage from 'src/components/pages/inc/AtiSubPage';
 import PortfolioDashboard from 'src/components/pages/inc/PortfolioDashboard';
 import GlobalInvestmentOptions from 'src/components/pages/inc/GlobalInvestmentOptions';
 import HousePricePredictor from 'src/components/pages/inc/HousePricePredictor';
-import TradeJournal from 'src/components/SuperAdmin/Stocks/TradeJournal';
+import Stocks from 'src/components/SuperAdmin/Stocks/Stocks';
 import VideoEditor from 'src/components/pages/inc/VideoEditor';
 import TermsAndConditions from 'src/components/pages/Policies/TermsAndConditions';
 import PrivacyPolicy from 'src/components/pages/Policies/PrivacyPolicy';
@@ -126,19 +126,17 @@ const router = createBrowserRouter([
         ),
       },
       {
-        // Public, read-only for guests; logging in unlocks posting/voting.
-        path: 'trade-journal',
+        // The whole Stocks page, open to everyone: read-only for guests; logging
+        // in unlocks trades, logs and votes; admins also edit companies.
+        path: 'stocks',
         element: (
           <AtiSubPage>
-            <h2 className="mb-1">Trade Journal</h2>
-            <p className="text-muted">
-              Real trades with the reasoning behind them, and how each view held up over time.
-              Traders appear only by alias.
-            </p>
-            <TradeJournal />
+            <Stocks isPublic />
           </AtiSubPage>
         ),
       },
+      // Old link to the journal alone.
+      { path: 'trade-journal', element: <Navigate to="/ati/stocks" replace /> },
       {
         path: 'house-price-predictor',
         element: (

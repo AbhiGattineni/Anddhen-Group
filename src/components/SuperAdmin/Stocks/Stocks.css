@@ -1707,3 +1707,32 @@
 .ca-modal-body .ca-logs {
   margin: 16px 0;
 }
+
+/* Filter bar on Performance and Sectors */
+.stk-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 12px 0 14px;
+}
+.stk-filters .form-select {
+  width: auto;
+  max-width: 230px;
+  min-height: 34px;
+}
+.stk-filters .form-control-sm {
+  min-height: 34px;
+}
+@media (max-width: 576px) {
+  .stk-filters .form-select,
+  .stk-filters .tj-search {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+}
+
+/* Public /ati/stocks page */
+.stk-wrap.stk-public {
+  padding-top: 0;
+}

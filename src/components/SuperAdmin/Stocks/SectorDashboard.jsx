@@ -17,7 +17,6 @@ import { mapSector, OTHER, SECTORS } from 'src/services/stocks/sectors';
  * typical values of the key parameters.
  */
 
-const hasSector = c => SECTORS.includes(c.sector) && c.sector !== OTHER;
 const KEY_PARAMS = ['roe', 'peRatio', 'debtToEquity'];
 
 const avg = xs => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
@@ -54,7 +53,7 @@ function snapshotPairs(snapshots) {
   return out;
 }
 
-const SectorDashboard = ({ companies, parameters, onCompaniesChange, onOpenCompany }) => {
+const SectorDashboard = ({ companies, parameters, onCompaniesChange, onOpenCompany, canEdit }) => {
   const live = useLivePrices();
   const [snapshots, setSnapshots] = useState(null);
   const [trades, setTrades] = useState(null);
@@ -62,6 +61,12 @@ const SectorDashboard = ({ companies, parameters, onCompaniesChange, onOpenCompa
   const [open, setOpen] = useState(null);
   const [classifying, setClassifying] = useState(false);
   const [msg, setMsg] = useState(null);
+  // Filters
+  const [q, setQ] = useState('');
+  const [sectorF, setSectorF] = useState('');
+  const [resultF, setResultF] = useState('');
+  const [sortBy, setSortBy] = useState('return');
+  const [hideOther, setHideOther] = useState(false);
   const autoRan = useRef(false);
 
   useEffect(() => {
@@ -118,7 +123,8 @@ const SectorDashboard = ({ companies, parameters, onCompaniesChange, onOpenCompa
 
   // Once per visit, classify anything new automatically.
   useEffect(() => {
-    if (!autoRan.current && unclassified.length > 0) {
+    // Only admins can save sectors, so only they run the look-up.
+    if (canEdit && !autoRan.current && unclassified.length > 0) {
       autoRan.current = true;
       classify({ silent: true });
     }
@@ -128,11 +134,24 @@ const SectorDashboard = ({ companies, parameters, onCompaniesChange, onOpenCompa
   const sectors = useMemo(() => {
     if (trades === null || snapshots === null) return null;
     const pairs = snapshotPairs(snapshots);
-    const rows = buildRows({ trades, companies, watchlist, live });
+    const needle = q.trim().toLowerCase();
+    const rows = buildRows({ trades, companies, watchlist, live }).filter(r => {
+      if (
+        needle &&
+        !r.ticker.toLowerCase().includes(needle) &&
+        !r.name.toLowerCase().includes(needle)
+      )
+        return false;
+      if (sectorF && r.sector !== sectorF) return false;
+      if (hideOther && r.sector === OTHER) return false;
+      if (resultF === 'up' && !(r.pct > 0)) return false;
+      if (resultF === 'down' && !(r.pct < 0)) return false;
+      return true;
+    });
     const groups = {};
     rows.forEach(r => {
       const company = r.companyId ? companyById[r.companyId] : null;
-      const sector = company && hasSector(company) ? company.sector : r.tradeSector || OTHER;
+      const { sector } = r;
       const pair = r.companyId ? pairs[r.companyId] : null;
       const rec = pair
         ? recommend(parameters, pair.latest.values || {}, pair.prev?.values || {})
@@ -173,15 +192,106 @@ const SectorDashboard = ({ companies, parameters, onCompaniesChange, onOpenCompa
       .sort((a, b) => {
         if (a.name === OTHER) return 1;
         if (b.name === OTHER) return -1;
+        if (sortBy === 'name') return a.name.localeCompare(b.name);
+        if (sortBy === 'stocks') return b.stocks.length - a.stocks.length;
+        if (sortBy === 'score') return (b.score ?? -1e9) - (a.score ?? -1e9);
         return (b.avgPct ?? -1e9) - (a.avgPct ?? -1e9);
       });
-  }, [trades, snapshots, companies, companyById, watchlist, live, parameters]);
+  }, [
+    trades,
+    snapshots,
+    companies,
+    companyById,
+    watchlist,
+    live,
+    parameters,
+    q,
+    sectorF,
+    resultF,
+    sortBy,
+    hideOther,
+  ]);
+  const filtersOn = !!(q || sectorF || resultF || hideOther || sortBy !== 'return');
+  const clearFilters = () => {
+    setQ('');
+    setSectorF('');
+    setResultF('');
+    setSortBy('return');
+    setHideOther(false);
+  };
+  const filterBar = (
+    <div className="stk-filters">
+      <div className="tj-search">
+        <i className="bi bi-search" />
+        <input
+          className="form-control form-control-sm"
+          placeholder="Ticker or company"
+          value={q}
+          onChange={e => setQ(e.target.value)}
+        />
+      </div>
+      <select
+        className="form-select form-select-sm"
+        value={sectorF}
+        onChange={e => setSectorF(e.target.value)}
+        aria-label="Sector"
+      >
+        <option value="">All sectors</option>
+        {SECTORS.map(x => (
+          <option key={x} value={x}>
+            {x}
+          </option>
+        ))}
+      </select>
+      <select
+        className="form-select form-select-sm"
+        value={resultF}
+        onChange={e => setResultF(e.target.value)}
+        aria-label="Profit or loss"
+      >
+        <option value="">Gainers &amp; losers</option>
+        <option value="up">Gainers only</option>
+        <option value="down">Losers only</option>
+      </select>
+      <select
+        className="form-select form-select-sm"
+        value={sortBy}
+        onChange={e => setSortBy(e.target.value)}
+        aria-label="Sort sectors"
+      >
+        <option value="return">Sort: best return</option>
+        <option value="stocks">Sort: most stocks</option>
+        <option value="score">Sort: fundamentals</option>
+        <option value="name">Sort: A–Z</option>
+      </select>
+      <label className="form-check form-check-inline small mb-0 text-nowrap">
+        <input
+          type="checkbox"
+          className="form-check-input"
+          checked={hideOther}
+          onChange={e => setHideOther(e.target.checked)}
+        />
+        <span className="form-check-label">Hide Other</span>
+      </label>
+      {filtersOn && (
+        <button type="button" className="btn btn-sm btn-link text-nowrap" onClick={clearFilters}>
+          <i className="bi bi-x-circle me-1" />
+          Clear
+        </button>
+      )}
+    </div>
+  );
 
   if (sectors === null) return <div className="stk-card text-muted">Loading sectors…</div>;
   if (sectors.length === 0) {
     return (
-      <div className="stk-card text-muted">
-        No stocks yet — add some from Performance or the Trade Journal.
+      <div className="stk-card">
+        {filterBar}
+        <div className="text-muted">
+          {filtersOn
+            ? 'No stocks match these filters.'
+            : 'No stocks yet — add some from Performance or the Trade Journal.'}
+        </div>
       </div>
     );
   }
@@ -195,6 +305,7 @@ const SectorDashboard = ({ companies, parameters, onCompaniesChange, onOpenCompa
     <div className="sec-wrap">
       <div className="stk-card">
         <LtpBar live={live} canRefresh />
+        {filterBar}
         <div className="sec-kpis">
           <div className="sec-kpi">
             <span>Sectors</span>
@@ -217,7 +328,7 @@ const SectorDashboard = ({ companies, parameters, onCompaniesChange, onOpenCompa
             {ranked.length > 1 && <small>{pctText(ranked[ranked.length - 1].avgPct)} avg</small>}
           </div>
         </div>
-        {(unclassified.length > 0 || classifying) && (
+        {canEdit && (unclassified.length > 0 || classifying) && (
           <div className="sec-classify">
             <span className="text-muted small">
               {classifying
@@ -397,6 +508,7 @@ SectorDashboard.propTypes = {
   parameters: PropTypes.array.isRequired,
   onCompaniesChange: PropTypes.func.isRequired,
   onOpenCompany: PropTypes.func.isRequired,
+  canEdit: PropTypes.bool,
 };
 
 export default SectorDashboard;

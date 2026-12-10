@@ -210,7 +210,8 @@ function tradeFields(f) {
     currency: f.currency.trim().toUpperCase().slice(0, 5),
     side: f.side,
     price: Number(f.price),
-    quantity: Number(f.quantity),
+    // Every stock is discussed as 1 share (kept for the stored schema).
+    quantity: 1,
     tradeDate: f.tradeDate,
     description: (f.description || '').trim().slice(0, 4000),
     sector: String(f.sector || 'Other').slice(0, 40),

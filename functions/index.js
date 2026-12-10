@@ -974,8 +974,8 @@ exports.stockPrices = onCall({ timeoutSeconds: 120 }, async request => {
   return {
     prices: d.prices || {},
     tradeKeys: d.tradeKeys || {},
-    // Company list is internal to the dashboard; guests don't get it.
-    companyKeys: request.auth ? d.companyKeys || {} : {},
+    // The Stocks page is public (/ati/stocks), so guests get company prices too.
+    companyKeys: d.companyKeys || {},
     missing: d.missing || [],
     fetchedAt: d.fetchedAt || null,
     refreshed: shouldFetch && !note,

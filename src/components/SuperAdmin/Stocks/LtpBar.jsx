@@ -1,9 +1,13 @@
 import React from 'react';
 import PropTypes from 'prop-types';
 import { fmtAsOf } from 'src/services/stocks/livePrices';
+import { useAuth } from 'src/hooks/useAuth';
 
 /** "Prices as of … · Refresh LTP" strip shared by the Stocks tabs. */
-export default function LtpBar({ live, canRefresh, onLogin }) {
+export default function LtpBar({ live, canRefresh: allowed, onLogin }) {
+  // Refreshing needs a signed-in user (the public page shows the saved prices).
+  const { user } = useAuth();
+  const canRefresh = !!allowed && !!user;
   return (
     <div className="ltp-bar">
       <span>
@@ -22,7 +26,7 @@ export default function LtpBar({ live, canRefresh, onLogin }) {
       <button
         type="button"
         className="btn btn-sm stk-btn-ghost"
-        disabled={live.loading}
+        disabled={live.loading || (!canRefresh && !onLogin)}
         onClick={canRefresh ? live.refresh : onLogin}
         title={canRefresh ? 'Fetch the latest prices now' : 'Log in to refresh prices'}
       >

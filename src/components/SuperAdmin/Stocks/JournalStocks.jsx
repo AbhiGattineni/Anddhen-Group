@@ -265,12 +265,8 @@ export function CompanyTimeline({
                   <span className={`tj-side ${e.t.side}`}>
                     {e.t.side === 'buy' ? 'BUY' : 'SELL'}
                   </span>{' '}
-                  <strong>
-                    {Number(e.t.quantity).toLocaleString()} × {money(e.t.price, e.t.currency)}
-                  </strong>{' '}
-                  <span className="text-muted">
-                    = {money(e.t.price * e.t.quantity, e.t.currency)} · by {e.t.alias || 'trader'}
-                  </span>
+                  <strong>@ {money(e.t.price, e.t.currency)}</strong>{' '}
+                  <span className="text-muted">· by {e.t.alias || 'trader'}</span>
                   {e.t.description && <div className="ct-text">{e.t.description}</div>}
                   {cleanUrl(e.t.sourceUrl) && (
                     <div className="small">

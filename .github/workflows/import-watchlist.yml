@@ -12,7 +12,7 @@ on:
       task:
         description: 'What to run'
         type: choice
-        options: [import, remove, list, lookup, sectors]
+        options: [import, remove, list, lookup, sectors, one-share]
         default: import
       query:
         description: 'For lookup: names to search, separated by ;'
@@ -89,6 +89,8 @@ jobs:
             node firestore/stocksAdmin.js list
           elif [ "$TASK" = lookup ]; then
             node firestore/stocksAdmin.js lookup "$QUERY"
+          elif [ "$TASK" = one-share ]; then
+            node firestore/stocksAdmin.js one-share ${{ inputs.apply && '--apply' || '' }}
           elif [ "$TASK" = sectors ]; then
             node firestore/stocksAdmin.js sectors ${{ inputs.apply && '--apply' || '' }}
           elif [ "$TASK" = remove ] || [ -n "$REMOVE" ]; then
