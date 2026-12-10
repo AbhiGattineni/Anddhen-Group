@@ -30,6 +30,7 @@ import {
 import { searchSymbols } from 'src/services/stocks/symbolSearch';
 import { useLivePrices, priceForTrade } from 'src/services/stocks/livePrices';
 import LtpBar from './LtpBar';
+import BulkTrades from './BulkTrades';
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -827,6 +828,7 @@ export default function TradeJournal() {
   const [trades, setTrades] = useState(null);
   const [error, setError] = useState('');
   const [me, setMe] = useState(null);
+  const [showBulk, setShowBulk] = useState(false);
   const [myVotes, setMyVotes] = useState({});
   const [follows, setFollowsState] = useState([]);
   const [scope, setScope] = useState('all');
@@ -1001,10 +1003,16 @@ export default function TradeJournal() {
           )}
         </div>
         {user ? (
-          <Button onClick={() => setForm({ show: true, trade: null })}>
-            <i className="bi bi-plus-lg me-1" />
-            Log a trade
-          </Button>
+          <div className="d-flex gap-2">
+            <Button variant="outline-primary" onClick={() => setShowBulk(b => !b)}>
+              <i className="bi bi-list-check me-1" />
+              Bulk import
+            </Button>
+            <Button onClick={() => setForm({ show: true, trade: null })}>
+              <i className="bi bi-plus-lg me-1" />
+              Log a trade
+            </Button>
+          </div>
         ) : (
           <Button onClick={askLogin}>
             <i className="bi bi-box-arrow-in-right me-1" />
@@ -1012,6 +1020,16 @@ export default function TradeJournal() {
           </Button>
         )}
       </div>
+
+      {user && showBulk && (
+        <BulkTrades
+          user={user}
+          me={me}
+          onAlias={setMe}
+          myTrades={me ? (trades || []).filter(t => t.aliasId === me.aliasId) : []}
+          onClose={() => setShowBulk(false)}
+        />
+      )}
 
       <div className="tj-filters">
         <div className="tj-seg" role="group" aria-label="Whose trades">

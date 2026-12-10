@@ -1,168 +1,382 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
-import { listSnapshots } from 'src/services/stocks/stocks';
+import { listSnapshots, saveCompany } from 'src/services/stocks/stocks';
+import { recommend } from 'src/services/stocks/recommend';
+import { subscribeTrades } from 'src/services/stocks/tradeJournal';
+import { subscribeWatchlist } from 'src/services/stocks/watchlist';
+import { useLivePrices } from 'src/services/stocks/livePrices';
+import { callFunction } from 'src/services/connector/functions';
+import { buildRows } from './PerformanceTable';
+import LtpBar from './LtpBar';
 
-// Latest snapshot per company (by quarter string, which sorts lexically for YYYY-Qn).
-function latestByCompany(snapshots) {
-  const map = {};
+/**
+ * Sectors: every stock grouped by sector, with per-sector analysis —
+ * average return since it was added (same numbers as Performance), gainers
+ * vs losers, best/worst stock, the average fundamentals recommendation and
+ * typical values of the key parameters.
+ */
+
+const UNCLASSIFIED = 'Unclassified';
+const KEY_PARAMS = ['roe', 'peRatio', 'debtToEquity'];
+
+const avg = xs => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
+const median = xs => {
+  if (!xs.length) return null;
+  const s = [...xs].sort((a, b) => a - b);
+  const m = Math.floor(s.length / 2);
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+};
+const pctText = n =>
+  n == null ? '—' : `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toFixed(2)}%`;
+const cls = n => (n > 0 ? 'up' : n < 0 ? 'down' : '');
+
+function verdictFor(score) {
+  if (score == null) return { key: 'nodata', label: 'No fundamentals' };
+  if (score >= 0.45) return { key: 'strong', label: 'Strong' };
+  if (score >= 0.15) return { key: 'positive', label: 'Positive' };
+  if (score >= -0.15) return { key: 'neutral', label: 'Neutral' };
+  if (score >= -0.45) return { key: 'weak', label: 'Weak' };
+  return { key: 'avoid', label: 'Avoid' };
+}
+
+/** Latest and previous snapshot per company. */
+function snapshotPairs(snapshots) {
+  const by = {};
   snapshots.forEach(s => {
-    const cur = map[s.companyId];
-    if (!cur || (s.quarter || '') > (cur.quarter || '')) map[s.companyId] = s;
+    (by[s.companyId] = by[s.companyId] || []).push(s);
   });
-  return Object.values(map);
+  const out = {};
+  Object.entries(by).forEach(([id, list]) => {
+    list.sort((a, b) => String(b.quarter).localeCompare(String(a.quarter)));
+    out[id] = { latest: list[0], prev: list[1] || null };
+  });
+  return out;
 }
 
-function countSigns(values = {}) {
-  let pos = 0;
-  let neg = 0;
-  Object.values(values).forEach(v => {
-    if (v && v.sign === '+') pos += 1;
-    else if (v && v.sign === '-') neg += 1;
-  });
-  return { pos, neg };
-}
-
-const SectorDashboard = ({ companies, parameters }) => {
-  const [snapshots, setSnapshots] = useState([]);
-  const [loading, setLoading] = useState(true);
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      setSnapshots(await listSnapshots());
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+const SectorDashboard = ({ companies, parameters, onCompaniesChange }) => {
+  const live = useLivePrices();
+  const [snapshots, setSnapshots] = useState(null);
+  const [trades, setTrades] = useState(null);
+  const [watchlist, setWatchlist] = useState({});
+  const [open, setOpen] = useState(null);
+  const [classifying, setClassifying] = useState(false);
+  const [msg, setMsg] = useState(null);
+  const autoRan = useRef(false);
 
   useEffect(() => {
-    load();
-  }, [load]);
+    listSnapshots()
+      .then(setSnapshots)
+      .catch(() => setSnapshots([]));
+  }, []);
+  useEffect(() => subscribeTrades(setTrades, () => setTrades([])), []);
+  useEffect(() => subscribeWatchlist(setWatchlist, () => setWatchlist({})), []);
 
-  if (loading) return <div className="text-muted">Loading sector data…</div>;
+  const companyById = useMemo(() => Object.fromEntries(companies.map(c => [c.id, c])), [companies]);
+  const unclassified = companies.filter(c => !c.sector && c.ticker);
 
-  const latest = latestByCompany(snapshots);
-  const byCompanyId = Object.fromEntries(latest.map(s => [s.companyId, s]));
+  // Look up sectors from Yahoo for companies that have none, and save them.
+  const classify = async ({ silent } = {}) => {
+    const todo = companies.filter(c => !c.sector && c.ticker);
+    if (!todo.length) return;
+    setClassifying(true);
+    if (!silent) setMsg(null);
+    try {
+      let saved = 0;
+      for (let i = 0; i < todo.length; i += 40) {
+        const chunk = todo.slice(i, i + 40);
+        const res = await callFunction('companyProfiles', {
+          tickers: chunk.map(c => c.ticker),
+        });
+        const profiles = res.profiles || {};
+        const found = chunk.filter(c => profiles[c.ticker]?.sector);
+        saved += found.length;
+        await Promise.all(
+          found.map(c =>
+            saveCompany({
+              ...c,
+              sector: profiles[c.ticker].sector,
+              industry: profiles[c.ticker].industry || c.industry || '',
+            })
+          )
+        );
+      }
+      await onCompaniesChange();
+      setMsg({
+        type: saved ? 'success' : 'warning',
+        text: saved
+          ? `Classified ${saved} of ${todo.length} companies into sectors.`
+          : 'Yahoo Finance had no sector for the remaining companies — set it in Company Analysis.',
+      });
+    } catch (e) {
+      setMsg({ type: 'danger', text: `Could not look up sectors: ${e.message || e}` });
+    } finally {
+      setClassifying(false);
+    }
+  };
 
-  // Group companies by sector (include companies without snapshots).
-  const sectors = {};
-  companies.forEach(c => {
-    const sec = c.sector || 'Unclassified';
-    (sectors[sec] = sectors[sec] || []).push(c);
-  });
-  const sectorNames = Object.keys(sectors).sort();
+  // Once per visit, classify anything new automatically.
+  useEffect(() => {
+    if (!autoRan.current && unclassified.length > 0) {
+      autoRan.current = true;
+      classify({ silent: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [unclassified.length]);
 
-  const paramByKey = Object.fromEntries(parameters.map(p => [p.key, p]));
+  const sectors = useMemo(() => {
+    if (trades === null || snapshots === null) return null;
+    const pairs = snapshotPairs(snapshots);
+    const rows = buildRows({ trades, companies, watchlist, live });
+    const groups = {};
+    rows.forEach(r => {
+      const company = r.companyId ? companyById[r.companyId] : null;
+      const sector = company?.sector || UNCLASSIFIED;
+      const pair = r.companyId ? pairs[r.companyId] : null;
+      const rec = pair
+        ? recommend(parameters, pair.latest.values || {}, pair.prev?.values || {})
+        : null;
+      (groups[sector] = groups[sector] || []).push({
+        ...r,
+        industry: company?.industry || '',
+        score: rec?.score ?? null,
+        verdict: verdictFor(rec?.score ?? null),
+        values: pair?.latest.values || {},
+      });
+    });
+    return Object.entries(groups)
+      .map(([name, stocks]) => {
+        const withPct = stocks.filter(s => s.pct != null);
+        const scores = stocks.map(s => s.score).filter(s => s != null);
+        const typical = {};
+        KEY_PARAMS.forEach(k => {
+          const vals = stocks
+            .map(s => Number(s.values[k]?.value))
+            .filter(v => v !== 0 && Number.isFinite(v));
+          typical[k] = median(vals);
+        });
+        const sortedByPct = [...withPct].sort((a, b) => b.pct - a.pct);
+        return {
+          name,
+          stocks: [...stocks].sort((a, b) => (b.pct ?? -1e9) - (a.pct ?? -1e9)),
+          avgPct: avg(withPct.map(s => s.pct)),
+          up: stocks.filter(s => s.pct > 0).length,
+          down: stocks.filter(s => s.pct < 0).length,
+          best: sortedByPct[0] || null,
+          worst: sortedByPct.length > 1 ? sortedByPct[sortedByPct.length - 1] : null,
+          score: avg(scores),
+          scored: scores.length,
+          typical,
+        };
+      })
+      .sort((a, b) => {
+        if (a.name === UNCLASSIFIED) return 1;
+        if (b.name === UNCLASSIFIED) return -1;
+        return (b.avgPct ?? -1e9) - (a.avgPct ?? -1e9);
+      });
+  }, [trades, snapshots, companies, companyById, watchlist, live, parameters]);
 
-  if (companies.length === 0) {
-    return <p className="text-muted">Add companies (with a sector) to see the sector dashboard.</p>;
+  if (sectors === null) return <div className="stk-card text-muted">Loading sectors…</div>;
+  if (sectors.length === 0) {
+    return <div className="stk-card text-muted">No stocks yet — add some in Company Analysis.</div>;
   }
 
+  const ranked = sectors.filter(s => s.name !== UNCLASSIFIED && s.avgPct != null);
+  const maxAbs = Math.max(1, ...ranked.map(s => Math.abs(s.avgPct)));
+  const totalStocks = sectors.reduce((a, s) => a + s.stocks.length, 0);
+  const paramName = k => parameters.find(p => p.key === k)?.name || k;
+
   return (
-    <div className="row g-3">
-      {sectorNames.map(sec => {
-        const secCompanies = sectors[sec];
-        let secPos = 0;
-        let secNeg = 0;
-        secCompanies.forEach(c => {
-          const snap = byCompanyId[c.id];
-          if (snap) {
-            const { pos, neg } = countSigns(snap.values);
-            secPos += pos;
-            secNeg += neg;
-          }
-        });
-        return (
-          <div className="col-md-6 col-xl-4" key={sec}>
-            <div className="stk-sector-card">
-              <div className="d-flex justify-content-between align-items-center mb-2">
-                <span className="stk-sector-name">{sec}</span>
-                <span>
-                  <span className="stk-pill pos me-1">+{secPos}</span>
-                  <span className="stk-pill neg">−{secNeg}</span>
-                </span>
-              </div>
-              <div className="text-muted small mb-2">{secCompanies.length} company(ies)</div>
-              <table className="table table-sm mb-0">
-                <tbody>
-                  {secCompanies.map(c => {
-                    const snap = byCompanyId[c.id];
-                    const { pos, neg } = snap ? countSigns(snap.values) : { pos: 0, neg: 0 };
-                    return (
-                      <tr key={c.id}>
-                        <td className="fw-semibold">{c.name}</td>
-                        <td className="text-end">
-                          {snap ? (
-                            <>
-                              <span className="stk-pill pos me-1">+{pos}</span>
-                              <span className="stk-pill neg">−{neg}</span>
-                              <span className="text-muted small ms-2">{snap.quarter}</span>
-                            </>
-                          ) : (
-                            <span className="text-muted small">no data</span>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-              {/* Per-parameter signs for the sector's companies */}
-              {secCompanies.some(c => byCompanyId[c.id]) && (
-                <details className="mt-2">
-                  <summary className="small text-primary" style={{ cursor: 'pointer' }}>
-                    Parameter detail
-                  </summary>
-                  <div className="table-responsive mt-2">
-                    <table className="table table-sm stk-table mb-0">
-                      <thead>
-                        <tr>
-                          <th>Company</th>
-                          {parameters.map(p => (
-                            <th key={p.key} title={p.description}>
-                              {p.name}
-                            </th>
-                          ))}
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {secCompanies
-                          .filter(c => byCompanyId[c.id])
-                          .map(c => {
-                            const snap = byCompanyId[c.id];
-                            return (
-                              <tr key={c.id}>
-                                <td className="fw-semibold">{c.name}</td>
-                                {parameters.map(p => {
-                                  const v = (snap.values || {})[p.key];
-                                  const sign = v && v.sign;
-                                  return (
-                                    <td key={p.key}>
-                                      {v && v.value != null && v.value !== '' ? (
-                                        <>
-                                          {v.value}
-                                          {paramByKey[p.key]?.unit ? '' : ''}{' '}
-                                          {sign === '+' && <span className="text-success">▲</span>}
-                                          {sign === '-' && <span className="text-danger">▼</span>}
-                                        </>
-                                      ) : (
-                                        <span className="text-muted">—</span>
-                                      )}
-                                    </td>
-                                  );
-                                })}
-                              </tr>
-                            );
-                          })}
-                      </tbody>
-                    </table>
-                  </div>
-                </details>
-              )}
+    <div className="sec-wrap">
+      <div className="stk-card">
+        <LtpBar live={live} canRefresh />
+        <div className="sec-kpis">
+          <div className="sec-kpi">
+            <span>Sectors</span>
+            <strong>{sectors.filter(s => s.name !== UNCLASSIFIED).length}</strong>
+          </div>
+          <div className="sec-kpi">
+            <span>Stocks</span>
+            <strong>{totalStocks}</strong>
+          </div>
+          <div className="sec-kpi">
+            <span>Best sector</span>
+            <strong className="ltp-pnl up">{ranked[0] ? ranked[0].name : '—'}</strong>
+            {ranked[0] && <small>{pctText(ranked[0].avgPct)} avg</small>}
+          </div>
+          <div className="sec-kpi">
+            <span>Weakest sector</span>
+            <strong className="ltp-pnl down">
+              {ranked.length > 1 ? ranked[ranked.length - 1].name : '—'}
+            </strong>
+            {ranked.length > 1 && <small>{pctText(ranked[ranked.length - 1].avgPct)} avg</small>}
+          </div>
+        </div>
+        {(unclassified.length > 0 || classifying) && (
+          <div className="sec-classify">
+            <span className="text-muted small">
+              {classifying
+                ? 'Looking up sectors on Yahoo Finance…'
+                : `${unclassified.length} compan${unclassified.length === 1 ? 'y has' : 'ies have'} no sector yet.`}
+            </span>
+            <button
+              type="button"
+              className="btn btn-sm stk-btn-ghost"
+              disabled={classifying}
+              onClick={() => classify()}
+            >
+              <i className="bi bi-tags me-1" />
+              {classifying ? 'Classifying…' : 'Classify sectors'}
+            </button>
+          </div>
+        )}
+        {msg && <div className={`alert alert-${msg.type} py-2 mt-3 mb-0`}>{msg.text}</div>}
+      </div>
+
+      {ranked.length > 0 && (
+        <div className="stk-card">
+          <div className="stk-card-head">
+            <div>
+              <h6 className="stk-card-title">Sector performance</h6>
+              <p className="stk-card-sub">
+                Average profit/loss per share since each stock&apos;s first log entry.
+              </p>
             </div>
           </div>
-        );
-      })}
+          <div className="sec-bars">
+            {ranked.map(s => (
+              <button
+                type="button"
+                key={s.name}
+                className="sec-bar-row"
+                onClick={() => setOpen(s.name)}
+                title={`Show ${s.name}`}
+              >
+                <span className="sec-bar-name">{s.name}</span>
+                <span className="sec-bar-track">
+                  <span className="sec-bar-mid" />
+                  <span
+                    className={`sec-bar-fill ${cls(s.avgPct)}`}
+                    style={{
+                      width: `${(Math.abs(s.avgPct) / maxAbs) * 50}%`,
+                      [s.avgPct >= 0 ? 'left' : 'right']: '50%',
+                    }}
+                  />
+                </span>
+                <span className={`sec-bar-val ltp-pnl ${cls(s.avgPct)}`}>{pctText(s.avgPct)}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div className="sec-grid">
+        {sectors.map(s => {
+          const v = verdictFor(s.score);
+          const isOpen = open === s.name;
+          return (
+            <div className={`stk-card sec-card ${isOpen ? 'open' : ''}`} key={s.name}>
+              <div className="sec-card-head">
+                <div>
+                  <div className="sec-name">{s.name}</div>
+                  <div className="text-muted small">
+                    {s.stocks.length} stock{s.stocks.length === 1 ? '' : 's'} ·{' '}
+                    <span className="ltp-pnl up">{s.up} up</span> ·{' '}
+                    <span className="ltp-pnl down">{s.down} down</span>
+                  </div>
+                </div>
+                <div className={`sec-avg ltp-pnl ${cls(s.avgPct)}`}>{pctText(s.avgPct)}</div>
+              </div>
+
+              <div className="sec-facts">
+                <div>
+                  <span>Fundamentals</span>
+                  <strong className={`rec-text rec-${v.key}`}>{v.label}</strong>
+                  {s.scored > 0 && (
+                    <small>
+                      {s.scored}/{s.stocks.length} scored
+                    </small>
+                  )}
+                </div>
+                <div>
+                  <span>Best</span>
+                  <strong>{s.best ? s.best.ticker : '—'}</strong>
+                  {s.best && (
+                    <small className={`ltp-pnl ${cls(s.best.pct)}`}>{pctText(s.best.pct)}</small>
+                  )}
+                </div>
+                <div>
+                  <span>Worst</span>
+                  <strong>{s.worst ? s.worst.ticker : '—'}</strong>
+                  {s.worst && (
+                    <small className={`ltp-pnl ${cls(s.worst.pct)}`}>{pctText(s.worst.pct)}</small>
+                  )}
+                </div>
+              </div>
+
+              {KEY_PARAMS.some(k => s.typical[k] != null) && (
+                <div className="sec-typical">
+                  {KEY_PARAMS.filter(k => s.typical[k] != null).map(k => (
+                    <span key={k}>
+                      Median {paramName(k)}: <strong>{s.typical[k].toFixed(2)}</strong>
+                    </span>
+                  ))}
+                </div>
+              )}
+
+              <button
+                type="button"
+                className="sec-toggle"
+                onClick={() => setOpen(isOpen ? null : s.name)}
+              >
+                {isOpen ? 'Hide stocks' : 'Show stocks'}
+                <i className={`bi bi-chevron-${isOpen ? 'up' : 'down'} ms-1`} />
+              </button>
+
+              {isOpen && (
+                <div className="table-responsive">
+                  <table className="table table-sm stk-table align-middle mb-0">
+                    <thead>
+                      <tr>
+                        <th>#</th>
+                        <th>Stock</th>
+                        <th className="text-end">P/L %</th>
+                        <th>Fundamentals</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {s.stocks.map((st, i) => (
+                        <tr key={st.id}>
+                          <td className="text-muted small">{i + 1}</td>
+                          <td>
+                            <div className="fw-semibold">{st.ticker}</div>
+                            <div className="small text-muted">
+                              {st.name}
+                              {st.industry ? ` · ${st.industry}` : ''}
+                            </div>
+                          </td>
+                          <td className={`text-end text-nowrap ltp-pnl ${cls(st.pct)}`}>
+                            {pctText(st.pct)}
+                          </td>
+                          <td>
+                            <span className={`rec-text rec-${st.verdict.key} small`}>
+                              {st.verdict.label}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      <p className="stk-note mb-0">
+        Sectors come from Yahoo Finance. “Fundamentals” is the average Company Analysis
+        recommendation of the sector&apos;s stocks — rule-based on your Parameters, not investment
+        advice.
+      </p>
     </div>
   );
 };
@@ -170,6 +384,7 @@ const SectorDashboard = ({ companies, parameters }) => {
 SectorDashboard.propTypes = {
   companies: PropTypes.array.isRequired,
   parameters: PropTypes.array.isRequired,
+  onCompaniesChange: PropTypes.func.isRequired,
 };
 
 export default SectorDashboard;

@@ -105,7 +105,13 @@ const Stocks = () => {
             />
           )}
           {tab === 'performance' && <PerformanceTable companies={companies} />}
-          {tab === 'sectors' && <SectorDashboard companies={companies} parameters={parameters} />}
+          {tab === 'sectors' && (
+            <SectorDashboard
+              companies={companies}
+              parameters={parameters}
+              onCompaniesChange={refreshCompanies}
+            />
+          )}
           {tab === 'params' && (
             <ParameterManager parameters={parameters} onChange={refreshParameters} />
           )}

@@ -14,6 +14,9 @@
  * Usage (from Anddhen-Group/):
  *   node firestore/importWatchlist.js                         # dry run: list matches + prices
  *   node firestore/importWatchlist.js --apply --alias "Name"  # write
+ *   node firestore/importWatchlist.js --remove "A.NS,B.BO" [--apply]
+ *       remove wrongly matched stocks: their watchlist entry, saved quarters
+ *       and the Company Analysis company (dry run unless --apply)
  */
 const admin = require('firebase-admin');
 const path = require('path');
@@ -31,6 +34,14 @@ const args = process.argv.slice(2);
 const apply = args.includes('--apply');
 const aliasArg = args.indexOf('--alias');
 const alias = (aliasArg >= 0 && args[aliasArg + 1]) || 'Watchlist import';
+const removeArg = args.indexOf('--remove');
+const removeList =
+  removeArg >= 0
+    ? String(args[removeArg + 1] || '')
+        .split(',')
+        .map(s => s.trim().toUpperCase())
+        .filter(Boolean)
+    : null;
 const IST_MS = 5.5 * 60 * 60 * 1000;
 const UA = { 'User-Agent': 'Mozilla/5.0 (compatible; AnddhenStocks/1.0)' };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -94,7 +105,37 @@ async function resolve(item) {
   return null;
 }
 
+async function removeStocks(symbols) {
+  const companies = (await db.collection('stockCompanies').get()).docs;
+  console.log(`${apply ? 'APPLY' : 'DRY RUN'} · remove ${symbols.join(', ')}\n`);
+  for (const sym of symbols) {
+    const matches = companies.filter(d => String(d.data().ticker || '').toUpperCase() === sym);
+    if (!matches.length) {
+      console.log(`✗ ${sym.padEnd(16)} no company with this ticker`);
+      continue;
+    }
+    for (const c of matches) {
+      const snaps = await db.collection('stockSnapshots').where('companyId', '==', c.id).get();
+      const watch = await db.doc(`stockWatchlist/${c.id}`).get();
+      console.log(
+        `${apply ? '−' : '·'} ${sym.padEnd(16)} ${String(c.data().name || '').slice(0, 40).padEnd(40)} ` +
+          `watchlist: ${watch.exists ? 'yes' : 'no'} · quarters: ${snaps.size}`
+      );
+      if (!apply) continue;
+      const batch = db.batch();
+      snaps.docs.forEach(d => batch.delete(d.ref));
+      if (watch.exists) batch.delete(watch.ref);
+      batch.delete(c.ref);
+      await batch.commit();
+    }
+  }
+}
+
 async function main() {
+  if (removeList) {
+    await removeStocks(removeList);
+    return;
+  }
   const items = require(path.join(__dirname, 'watchlist-import.json'));
   const companiesSnap = await db.collection('stockCompanies').get();
   const companies = companiesSnap.docs.map(d => ({ id: d.id, ...d.data() }));

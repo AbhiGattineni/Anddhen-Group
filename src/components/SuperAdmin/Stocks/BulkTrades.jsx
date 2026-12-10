@@ -1,0 +1,250 @@
+import React, { useMemo, useState } from 'react';
+import PropTypes from 'prop-types';
+import { Button, Form } from 'react-bootstrap';
+import { callFunction } from 'src/services/connector/functions';
+import { createTrade, ensureMyAlias, MARKETS } from 'src/services/stocks/tradeJournal';
+
+/**
+ * Bulk import of buy trades into the Trade Journal, posted under the signed-in
+ * user's own alias (e.g. old holdings from a broker app).
+ * One line per trade:  TICKER, quantity, average price[, YYYY-MM-DD]
+ */
+
+const SUFFIX = { IN: '.NS', GB: '.L', CA: '.TO', AU: '.AX', HK: '.HK', JP: '.T', SG: '.SI' };
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function parse(text, defaultDate) {
+  return text
+    .split(/\r?\n/)
+    .map(l => l.trim())
+    .filter(Boolean)
+    .map((line, i) => {
+      const parts = line
+        .split(/[,\t]+|\s{2,}|\s(?=\d)/)
+        .map(s => s.trim())
+        .filter(Boolean);
+      const [ticker = '', qty = '', price = '', date = ''] = parts;
+      const row = {
+        line: i + 1,
+        raw: line,
+        ticker: ticker.toUpperCase().replace(/\.(NS|BO)$/, ''),
+        quantity: Number(String(qty).replace(/,/g, '')),
+        price: Number(String(price).replace(/,/g, '')),
+        tradeDate: date || defaultDate,
+        error: '',
+      };
+      if (!row.ticker || row.ticker.length > 20) row.error = 'Missing ticker';
+      else if (!(row.quantity > 0)) row.error = 'Quantity must be more than 0';
+      else if (!(row.price > 0)) row.error = 'Price must be more than 0';
+      else if (!DATE_RE.test(row.tradeDate)) row.error = 'Date must be YYYY-MM-DD';
+      return row;
+    });
+}
+
+export default function BulkTrades({ user, me, onAlias, myTrades, onClose }) {
+  const [text, setText] = useState('');
+  const [date, setDate] = useState('');
+  const [market, setMarket] = useState('IN');
+  const [note, setNote] = useState('Imported from my broker portfolio (average buy price).');
+  const [rows, setRows] = useState(null);
+  const [checking, setChecking] = useState(false);
+  const [progress, setProgress] = useState(null);
+  const [msg, setMsg] = useState(null);
+
+  const currency = MARKETS.find(m => m.id === market)?.currency || 'INR';
+  const already = useMemo(
+    () => new Set((myTrades || []).map(t => `${t.ticker}|${t.tradeDate}|${t.side}`)),
+    [myTrades]
+  );
+
+  const preview = async () => {
+    setMsg(null);
+    const parsed = parse(text, date);
+    if (!parsed.length) return;
+    setChecking(true);
+    try {
+      const symbol = t => `${t}${SUFFIX[market] || ''}`;
+      const ok = parsed.filter(r => !r.error);
+      const res = await callFunction('companyProfiles', {
+        tickers: ok.map(r => symbol(r.ticker)),
+      });
+      const profiles = res.profiles || {};
+      setRows(
+        parsed.map(r => {
+          if (r.error) return r;
+          const p = profiles[symbol(r.ticker)];
+          if (!p?.name) return { ...r, error: `Not found on Yahoo as ${symbol(r.ticker)}` };
+          if (already.has(`${r.ticker}|${r.tradeDate}|buy`))
+            return { ...r, companyName: p.name, error: 'Already in your journal' };
+          return { ...r, companyName: p.name };
+        })
+      );
+    } catch (e) {
+      setMsg({ type: 'danger', text: `Could not check the tickers: ${e.message || e}` });
+    } finally {
+      setChecking(false);
+    }
+  };
+
+  const good = (rows || []).filter(r => !r.error);
+
+  const runImport = async () => {
+    if (!good.length) return;
+    setMsg(null);
+    const alias = me || (await ensureMyAlias(user.uid));
+    onAlias(alias);
+    let done = 0;
+    const failed = [];
+    setProgress({ done, total: good.length });
+    for (const r of good) {
+      try {
+        // Sequential on purpose: keeps writes in order and easy to resume.
+        // eslint-disable-next-line no-await-in-loop
+        await createTrade(user.uid, alias, {
+          ticker: r.ticker,
+          companyName: r.companyName.slice(0, 100),
+          market,
+          currency,
+          side: 'buy',
+          price: r.price,
+          quantity: r.quantity,
+          tradeDate: r.tradeDate,
+          description: note,
+          sourceUrl: '',
+        });
+      } catch (e) {
+        failed.push(`${r.ticker} (${e.message || e})`);
+      }
+      done += 1;
+      setProgress({ done, total: good.length });
+    }
+    setProgress(null);
+    setRows(null);
+    setText('');
+    setMsg(
+      failed.length
+        ? { type: 'warning', text: `Added ${done - failed.length}; failed: ${failed.join(', ')}` }
+        : { type: 'success', text: `Added ${done} trades to your journal as ${alias.alias}.` }
+    );
+  };
+
+  return (
+    <div className="ca-panel mb-3">
+      <div className="d-flex justify-content-between align-items-start mb-2">
+        <div>
+          <strong>Bulk import trades</strong>
+          <div className="small text-muted">
+            One per line: <code>TICKER, quantity, average price, YYYY-MM-DD</code> (date optional —
+            uses the default below). Added as buys under your alias.
+          </div>
+        </div>
+        <button type="button" className="btn-close" aria-label="Close" onClick={onClose} />
+      </div>
+      <Form.Control
+        as="textarea"
+        rows={6}
+        className="font-monospace small mb-2"
+        placeholder={'RELIANCE, 44, 1224.83\nSBIN, 57, 436.55, 2019-06-14'}
+        value={text}
+        onChange={e => {
+          setText(e.target.value);
+          setRows(null);
+        }}
+      />
+      <div className="d-flex flex-wrap gap-2 align-items-end mb-2">
+        <Form.Group>
+          <Form.Label className="small mb-1">Default buy date</Form.Label>
+          <Form.Control
+            size="sm"
+            type="date"
+            value={date}
+            onChange={e => {
+              setDate(e.target.value);
+              setRows(null);
+            }}
+          />
+        </Form.Group>
+        <Form.Group>
+          <Form.Label className="small mb-1">Market</Form.Label>
+          <Form.Select size="sm" value={market} onChange={e => setMarket(e.target.value)}>
+            {MARKETS.filter(m => m.currency).map(m => (
+              <option key={m.id} value={m.id}>
+                {m.label}
+              </option>
+            ))}
+          </Form.Select>
+        </Form.Group>
+        <Form.Group className="flex-grow-1">
+          <Form.Label className="small mb-1">Note on each trade</Form.Label>
+          <Form.Control size="sm" value={note} onChange={e => setNote(e.target.value)} />
+        </Form.Group>
+        <Button
+          size="sm"
+          variant="outline-primary"
+          disabled={!text.trim() || checking}
+          onClick={preview}
+        >
+          {checking ? 'Checking…' : 'Preview'}
+        </Button>
+      </div>
+
+      {rows && (
+        <>
+          <div className="table-responsive">
+            <table className="table table-sm stk-table align-middle mb-2">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Ticker</th>
+                  <th>Company</th>
+                  <th className="text-end">Qty</th>
+                  <th className="text-end">Avg price</th>
+                  <th>Date</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map(r => (
+                  <tr key={r.line}>
+                    <td className="text-muted small">{r.line}</td>
+                    <td className="fw-semibold">{r.ticker || r.raw}</td>
+                    <td className="small">{r.companyName || '—'}</td>
+                    <td className="text-end">{r.quantity || '—'}</td>
+                    <td className="text-end">{r.price ? r.price.toFixed(2) : '—'}</td>
+                    <td className="small text-nowrap">{r.tradeDate || '—'}</td>
+                    <td className="small">
+                      {r.error ? (
+                        <span className="text-danger">{r.error}</span>
+                      ) : (
+                        <span className="text-success">Ready</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <Button disabled={!good.length || !!progress} onClick={runImport}>
+            {progress
+              ? `Adding ${progress.done}/${progress.total}…`
+              : `Add ${good.length} trade${good.length === 1 ? '' : 's'}`}
+          </Button>
+          {rows.length > good.length && (
+            <span className="small text-muted ms-2">
+              {rows.length - good.length} line(s) with a problem will be skipped.
+            </span>
+          )}
+        </>
+      )}
+      {msg && <div className={`alert alert-${msg.type} py-2 mt-2 mb-0`}>{msg.text}</div>}
+    </div>
+  );
+}
+
+BulkTrades.propTypes = {
+  user: PropTypes.object.isRequired,
+  me: PropTypes.object,
+  onAlias: PropTypes.func.isRequired,
+  myTrades: PropTypes.array,
+  onClose: PropTypes.func.isRequired,
+};
