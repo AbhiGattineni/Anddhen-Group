@@ -9,7 +9,6 @@ import './Stocks.css';
 
 const TABS = [
   { id: 'journal', label: 'Trade Journal', icon: 'bi-journal-text' },
-  { id: 'analysis', label: 'Company Analysis', icon: 'bi-building' },
   { id: 'performance', label: 'Performance', icon: 'bi-graph-up' },
   { id: 'sectors', label: 'Sectors', icon: 'bi-grid-3x3-gap' },
   { id: 'params', label: 'Parameters', icon: 'bi-sliders' },
@@ -17,6 +16,8 @@ const TABS = [
 
 const Stocks = () => {
   const [tab, setTab] = useState('journal');
+  // Company Analysis opens as a pop-up from a Performance or Sectors row.
+  const [companyTarget, setCompanyTarget] = useState(null);
   const [parameters, setParameters] = useState([]);
   const [companies, setCompanies] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -97,19 +98,15 @@ const Stocks = () => {
         <div className="stk-card text-muted">Loading…</div>
       ) : (
         <>
-          {tab === 'analysis' && (
-            <CompanyAnalysis
-              parameters={parameters}
-              companies={companies}
-              onCompaniesChange={refreshCompanies}
-            />
+          {tab === 'performance' && (
+            <PerformanceTable companies={companies} onOpenCompany={setCompanyTarget} />
           )}
-          {tab === 'performance' && <PerformanceTable companies={companies} />}
           {tab === 'sectors' && (
             <SectorDashboard
               companies={companies}
               parameters={parameters}
               onCompaniesChange={refreshCompanies}
+              onOpenCompany={setCompanyTarget}
             />
           )}
           {tab === 'params' && (
@@ -117,6 +114,12 @@ const Stocks = () => {
           )}
         </>
       )}
+      <CompanyAnalysis
+        target={companyTarget}
+        onHide={() => setCompanyTarget(null)}
+        companies={companies}
+        onCompaniesChange={refreshCompanies}
+      />
     </div>
   );
 };

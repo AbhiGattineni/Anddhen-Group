@@ -213,6 +213,7 @@ function tradeFields(f) {
     quantity: Number(f.quantity),
     tradeDate: f.tradeDate,
     description: (f.description || '').trim().slice(0, 4000),
+    sector: String(f.sector || 'Other').slice(0, 40),
     sourceUrl: cleanUrl(f.sourceUrl),
   };
 }

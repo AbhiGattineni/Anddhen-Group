@@ -1,6 +1,7 @@
 /* Stocks — modern slate / indigo design. Tokens are scoped to the page. */
 
-.stk-wrap {
+.stk-wrap,
+.tj-wrap {
   --s-bg: #f6f7fb;
   --s-card: #ffffff;
   --s-line: #e6e8ef;
@@ -18,6 +19,8 @@
   --s-warn-soft: #fffbeb;
   --s-radius: 14px;
   --s-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 16px rgba(15, 23, 42, 0.05);
+}
+.stk-wrap {
   padding: 12px 4px 48px;
   color: var(--s-ink);
 }
@@ -1399,4 +1402,308 @@
 .rec-text.rec-nodata {
   color: var(--s-faint);
   font-weight: 600;
+}
+
+/* ---------- Trade Journal (matches the Stocks tabs) ---------- */
+.tj-wrap {
+  max-width: none;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.tj-wrap > .ca-panel,
+.tj-wrap > .alert {
+  margin: 0;
+}
+.tj-hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.tj-hero-text {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+.tj-hero-icon {
+  width: 42px;
+  height: 42px;
+  flex-shrink: 0;
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 20px;
+  background: var(--s-accent-soft);
+  color: var(--s-accent);
+}
+.tj-toolbar .tj-filters {
+  margin-bottom: 14px;
+}
+.tj-toolbar .ltp-bar {
+  margin-bottom: 0;
+}
+.tj-search {
+  position: relative;
+  flex: 1 1 200px;
+  max-width: 280px;
+}
+.tj-search > i {
+  position: absolute;
+  left: 11px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--s-faint);
+  font-size: 0.85rem;
+  pointer-events: none;
+}
+.tj-search .form-control {
+  padding-left: 32px;
+}
+.tj-wrap .form-control-sm,
+.tj-wrap .form-select-sm {
+  min-height: 34px;
+}
+
+/* Segmented "Everyone / My trades / Following" */
+.tj-wrap .tj-seg {
+  border: 0;
+  border-radius: 10px;
+  background: #eceef5;
+  padding: 3px;
+  gap: 2px;
+}
+.tj-wrap .tj-seg-btn {
+  background: transparent;
+  color: var(--s-muted);
+  border-radius: 8px;
+  padding: 5px 12px;
+  font-size: 0.85rem;
+}
+.tj-wrap .tj-seg-btn + .tj-seg-btn {
+  border-left: 0;
+}
+.tj-wrap .tj-seg-btn:hover {
+  background: transparent;
+  color: var(--s-ink);
+}
+.tj-wrap .tj-seg-btn.on {
+  background: var(--s-card);
+  color: var(--s-accent);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
+}
+
+/* Bootstrap buttons inside the Stocks page use the indigo palette. */
+:is(.stk-wrap, .tj-wrap) .btn-primary {
+  background: var(--s-accent);
+  border-color: var(--s-accent);
+  border-radius: 10px;
+  font-weight: 600;
+}
+:is(.stk-wrap, .tj-wrap) .btn-primary:hover,
+:is(.stk-wrap, .tj-wrap) .btn-primary:focus {
+  background: #4338ca;
+  border-color: #4338ca;
+}
+:is(.stk-wrap, .tj-wrap) .btn-outline-primary {
+  color: var(--s-accent);
+  border-color: rgba(79, 70, 229, 0.45);
+  border-radius: 10px;
+  font-weight: 600;
+}
+:is(.stk-wrap, .tj-wrap) .btn-outline-primary:hover {
+  background: var(--s-accent-soft);
+  color: var(--s-accent);
+  border-color: var(--s-accent);
+}
+:is(.stk-wrap, .tj-wrap) .btn-light {
+  border: 1px solid var(--s-line);
+  border-radius: 10px;
+}
+:is(.stk-wrap, .tj-wrap) .btn-link {
+  color: var(--s-accent);
+}
+
+/* Trade cards */
+.tj-wrap .tj-card {
+  border: 1px solid var(--s-line);
+  border-radius: var(--s-radius);
+  padding: 16px 18px;
+  margin-bottom: 12px;
+  box-shadow: var(--s-shadow);
+  transition:
+    box-shadow 0.15s ease,
+    border-color 0.15s ease;
+}
+.tj-wrap .tj-card:hover {
+  border-color: #d5d9e6;
+  box-shadow:
+    0 2px 4px rgba(15, 23, 42, 0.05),
+    0 10px 24px rgba(15, 23, 42, 0.07);
+}
+.tj-wrap .tj-card.mine {
+  border-left: 4px solid var(--s-accent);
+}
+.tj-wrap .tj-side {
+  border-radius: 999px;
+  padding: 3px 9px;
+  font-size: 10.5px;
+}
+.tj-wrap .tj-side.buy {
+  background: var(--s-pos-soft);
+  color: var(--s-pos);
+}
+.tj-wrap .tj-side.sell {
+  background: var(--s-neg-soft);
+  color: var(--s-neg);
+}
+.tj-wrap .tj-ticker {
+  color: var(--s-ink);
+  letter-spacing: -0.01em;
+}
+.tj-wrap .tj-figures {
+  color: var(--s-muted);
+}
+.tj-wrap .tj-card-foot {
+  border-top-color: #f0f2f7;
+}
+.tj-wrap .tj-votes {
+  background: #f4f5fa;
+}
+.tj-wrap .tj-summary,
+.tj-wrap .tj-alias-head {
+  background: var(--s-card);
+  border: 1px solid var(--s-line);
+  border-radius: var(--s-radius);
+  box-shadow: var(--s-shadow);
+  padding: 16px 18px;
+  margin-bottom: 0;
+}
+.tj-wrap .tj-empty {
+  background: var(--s-card);
+  border: 1px dashed #d5d9e6;
+  border-radius: var(--s-radius);
+  color: var(--s-muted);
+}
+.tj-wrap .tj-tl-item {
+  border-left-color: var(--s-line);
+}
+.tj-wrap .tj-tl-origin .tj-tl-dot {
+  background: var(--s-accent);
+}
+.tj-wrap .tj-pages button {
+  border-color: var(--s-line);
+  border-radius: 8px;
+}
+.tj-wrap .tj-pages button.on {
+  background: var(--s-accent);
+  border-color: var(--s-accent);
+}
+.tj-sym-list li.on,
+.tj-sym-list li:hover {
+  background: var(--s-accent-soft);
+}
+.tj-wrap a {
+  color: var(--s-accent);
+  text-decoration: none;
+}
+.tj-wrap a:hover {
+  text-decoration: underline;
+}
+.tj-wrap a.tj-ticker {
+  color: var(--s-ink);
+}
+
+/* Company Analysis — sector, quote strip, logs */
+.ca-sector {
+  flex: 1 1 220px;
+  max-width: 280px;
+}
+.ca-quote {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--s-accent-soft);
+}
+.ca-quote > div:first-child {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ca-quote strong {
+  font-size: 1.15rem;
+}
+.ca-log-form {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.ct-item.log .ct-log-badge,
+.ct-log-badge {
+  display: inline-block;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--s-accent-soft);
+  color: var(--s-accent);
+}
+.tj-sector {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: #f1f3f9;
+  color: var(--s-muted);
+}
+
+/* Company Analysis pop-up, opened from Performance / Sectors rows */
+.pf-row {
+  cursor: pointer;
+}
+.pf-row:hover > td,
+.pf-row:focus-visible > td {
+  background: #f5f6ff;
+}
+.pf-row:focus-visible {
+  outline: 2px solid var(--s-accent);
+  outline-offset: -2px;
+}
+.stk-modal .modal-content {
+  border: 0;
+  border-radius: 16px;
+}
+.stk-modal .modal-header {
+  border-bottom-color: #e6e8ef;
+}
+.ca-modal-title {
+  display: flex;
+  align-items: baseline;
+  font-weight: 700;
+  font-size: 1.1rem;
+  color: #0f172a;
+}
+.stk-wrap.ca-modal-body {
+  padding: 16px 20px 24px;
+  background: var(--s-bg);
+}
+.ca-modal-body .ca-sector {
+  max-width: 320px;
+}
+.ca-modal-body .ca-logs {
+  margin: 16px 0;
 }

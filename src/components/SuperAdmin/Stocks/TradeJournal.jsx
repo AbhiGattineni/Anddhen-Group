@@ -31,6 +31,7 @@ import { searchSymbols } from 'src/services/stocks/symbolSearch';
 import { useLivePrices, priceForTrade } from 'src/services/stocks/livePrices';
 import LtpBar from './LtpBar';
 import BulkTrades from './BulkTrades';
+import { SECTORS, sectorOf } from 'src/services/stocks/sectors';
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -227,6 +228,7 @@ const EMPTY = {
   tradeDate: '',
   description: '',
   sourceUrl: '',
+  sector: 'Other',
   picked: false,
 };
 
@@ -251,6 +253,7 @@ function TradeForm({ show, trade, onClose, onSave }) {
             tradeDate: trade.tradeDate,
             description: trade.description || '',
             sourceUrl: trade.sourceUrl || '',
+            sector: sectorOf(trade.sector),
             picked: true, // an existing trade's stock was already chosen
           }
         : { ...EMPTY, tradeDate: today(), picked: false }
@@ -429,6 +432,17 @@ function TradeForm({ show, trade, onClose, onSave }) {
                 maxLength={4000}
                 placeholder="Thesis, key points, target, risks…"
               />
+            </Col>
+            <Col xs={12} md={6}>
+              <Form.Label className="fw-semibold">Sector</Form.Label>
+              <Form.Select aria-label="Sector" value={sectorOf(f.sector)} onChange={set('sector')}>
+                {SECTORS.map(x => (
+                  <option key={x} value={x}>
+                    {x}
+                  </option>
+                ))}
+              </Form.Select>
+              <Form.Text muted>Not sure? Leave it as Other.</Form.Text>
             </Col>
             <Col xs={12}>
               <Form.Label className="fw-semibold">
@@ -985,39 +999,55 @@ export default function TradeJournal() {
 
   return (
     <div className="tj-wrap">
-      <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-        <div className="small text-muted">
-          {!user ? (
-            <>
-              <i className="bi bi-eye me-1" />
-              You&apos;re browsing as a guest. Traders appear only by alias.{' '}
-              <strong className="text-body">Log in to post, vote or follow.</strong>
-            </>
-          ) : me ? (
-            <>
-              You post as <strong className="text-body">{me.alias}</strong>. Others never see your
-              name.
-            </>
-          ) : (
-            'You get an anonymous alias with your first post — others never see your name.'
-          )}
+      <div className="stk-card tj-hero">
+        <div className="tj-hero-text">
+          <span className="tj-hero-icon">
+            <i className="bi bi-journal-text" />
+          </span>
+          <div>
+            <h5 className="stk-card-title">Trade Journal</h5>
+            <div className="stk-card-sub">
+              {!user ? (
+                <>
+                  <i className="bi bi-eye me-1" />
+                  You&apos;re browsing as a guest. Traders appear only by alias.{' '}
+                  <strong className="text-body">Log in to post, vote or follow.</strong>
+                </>
+              ) : me ? (
+                <>
+                  You post as <strong className="text-body">{me.alias}</strong>. Others never see
+                  your name.
+                </>
+              ) : (
+                'You get an anonymous alias with your first post — others never see your name.'
+              )}
+            </div>
+          </div>
         </div>
         {user ? (
-          <div className="d-flex gap-2">
-            <Button variant="outline-primary" onClick={() => setShowBulk(b => !b)}>
+          <div className="d-flex flex-wrap gap-2">
+            <button
+              type="button"
+              className="btn stk-btn-ghost"
+              onClick={() => setShowBulk(b => !b)}
+            >
               <i className="bi bi-list-check me-1" />
               Bulk import
-            </Button>
-            <Button onClick={() => setForm({ show: true, trade: null })}>
+            </button>
+            <button
+              type="button"
+              className="btn stk-btn"
+              onClick={() => setForm({ show: true, trade: null })}
+            >
               <i className="bi bi-plus-lg me-1" />
               Log a trade
-            </Button>
+            </button>
           </div>
         ) : (
-          <Button onClick={askLogin}>
+          <button type="button" className="btn stk-btn" onClick={askLogin}>
             <i className="bi bi-box-arrow-in-right me-1" />
             Log in to contribute
-          </Button>
+          </button>
         )}
       </div>
 
@@ -1031,70 +1061,74 @@ export default function TradeJournal() {
         />
       )}
 
-      <div className="tj-filters">
-        <div className="tj-seg" role="group" aria-label="Whose trades">
-          {[
-            ['all', 'Everyone'],
-            ...(user
-              ? [
-                  ['mine', 'My trades'],
-                  ['following', `Following (${follows.length})`],
-                ]
-              : []),
-          ].map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              className={`tj-seg-btn${scope === id ? ' on' : ''}`}
-              aria-pressed={scope === id}
-              onClick={() => setScope(id)}
-            >
-              {label}
-            </button>
-          ))}
+      <div className="stk-card tj-toolbar">
+        <div className="tj-filters">
+          <div className="tj-seg" role="group" aria-label="Whose trades">
+            {[
+              ['all', 'Everyone'],
+              ...(user
+                ? [
+                    ['mine', 'My trades'],
+                    ['following', `Following (${follows.length})`],
+                  ]
+                : []),
+            ].map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                className={`tj-seg-btn${scope === id ? ' on' : ''}`}
+                aria-pressed={scope === id}
+                onClick={() => setScope(id)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <div className="tj-search">
+            <i className="bi bi-search" />
+            <Form.Control
+              size="sm"
+              placeholder="Ticker or company"
+              value={tickerQ}
+              onChange={e => setTickerQ(e.target.value)}
+            />
+          </div>
+          <Form.Select
+            size="sm"
+            value={side}
+            onChange={e => setSide(e.target.value)}
+            style={{ maxWidth: 120 }}
+          >
+            <option value="">Buy & sell</option>
+            <option value="buy">Buys</option>
+            <option value="sell">Sells</option>
+          </Form.Select>
+          <Form.Select
+            size="sm"
+            value={market}
+            onChange={e => setMarket(e.target.value)}
+            style={{ maxWidth: 220 }}
+          >
+            <option value="">All markets</option>
+            {MARKETS.map(m => (
+              <option key={m.id} value={m.id}>
+                {m.label}
+              </option>
+            ))}
+          </Form.Select>
+          <Form.Select
+            size="sm"
+            value={sort}
+            onChange={e => setSort(e.target.value)}
+            style={{ maxWidth: 140 }}
+          >
+            <option value="new">Newest</option>
+            <option value="top">Top voted</option>
+          </Form.Select>
         </div>
-        <Form.Control
-          size="sm"
-          placeholder="Ticker or company"
-          value={tickerQ}
-          onChange={e => setTickerQ(e.target.value)}
-          style={{ maxWidth: 200 }}
-        />
-        <Form.Select
-          size="sm"
-          value={side}
-          onChange={e => setSide(e.target.value)}
-          style={{ maxWidth: 120 }}
-        >
-          <option value="">Buy & sell</option>
-          <option value="buy">Buys</option>
-          <option value="sell">Sells</option>
-        </Form.Select>
-        <Form.Select
-          size="sm"
-          value={market}
-          onChange={e => setMarket(e.target.value)}
-          style={{ maxWidth: 220 }}
-        >
-          <option value="">All markets</option>
-          {MARKETS.map(m => (
-            <option key={m.id} value={m.id}>
-              {m.label}
-            </option>
-          ))}
-        </Form.Select>
-        <Form.Select
-          size="sm"
-          value={sort}
-          onChange={e => setSort(e.target.value)}
-          style={{ maxWidth: 140 }}
-        >
-          <option value="new">Newest</option>
-          <option value="top">Top voted</option>
-        </Form.Select>
-      </div>
 
-      <LtpBar live={live} canRefresh={!!user} onLogin={askLogin} />
+        <LtpBar live={live} canRefresh={!!user} onLogin={askLogin} />
+      </div>
 
       {error && (
         <div className="alert alert-warning py-2 small" role="alert">
@@ -1156,7 +1190,10 @@ export default function TradeJournal() {
                     {t.ticker}
                   </button>
                   {t.companyName && <span className="text-muted ms-2">{t.companyName}</span>}
-                  <div className="small text-muted">{marketLabel(t.market)}</div>
+                  <div className="small text-muted">
+                    {marketLabel(t.market)}
+                    <span className="tj-sector">{sectorOf(t.sector)}</span>
+                  </div>
                 </div>
                 <Votes
                   up={t.up}

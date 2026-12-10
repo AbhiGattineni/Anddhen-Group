@@ -71,6 +71,7 @@ export function buildRows({ trades, companies, watchlist, live }) {
       name: st.name || company?.name || '',
       market: marketLabel(st.market),
       source: company ? 'Trade Journal + Company Analysis' : 'Trade Journal',
+      tradeSector: its.map(t => t.sector).find(x => x && x !== 'Other') || null,
       start,
       quote: priceForTrade(live, st) || priceForCompany(live, company),
     });
@@ -116,6 +117,9 @@ export function buildRows({ trades, companies, watchlist, live }) {
     };
   });
 }
+
+/** What to open in Company Analysis for a row. */
+export const openTarget = r => (r.companyId ? { companyId: r.companyId } : { journalKey: r.id });
 
 const COLUMNS = [
   { key: 'ticker', label: 'Stock' },
@@ -199,7 +203,7 @@ function downloadCsv(rows) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export default function PerformanceTable({ companies }) {
+export default function PerformanceTable({ companies, onOpenCompany }) {
   const live = useLivePrices();
   const [trades, setTrades] = useState(null);
   const [watchlist, setWatchlist] = useState({});
@@ -250,6 +254,14 @@ export default function PerformanceTable({ companies }) {
           <span className="ltp-pnl down ms-2">{losers} down</span>
         </div>
         <div className="d-flex gap-2">
+          <button
+            type="button"
+            className="btn btn-sm stk-btn-ghost text-nowrap"
+            onClick={() => onOpenCompany({ add: true })}
+          >
+            <i className="bi bi-plus-lg me-1" />
+            Add company
+          </button>
           <input
             className="form-control form-control-sm"
             placeholder="Filter stocks"
@@ -306,7 +318,16 @@ export default function PerformanceTable({ companies }) {
             </thead>
             <tbody>
               {shown.map((r, i) => (
-                <tr key={r.id}>
+                <tr
+                  key={r.id}
+                  className="pf-row"
+                  tabIndex={0}
+                  title="Open company analysis"
+                  onClick={() => onOpenCompany(openTarget(r))}
+                  onKeyDown={e => {
+                    if (e.key === 'Enter') onOpenCompany(openTarget(r));
+                  }}
+                >
                   <td className="pf-sno text-muted tabular-nums">{i + 1}</td>
                   <td>
                     <div className="fw-semibold">{r.ticker}</div>
@@ -336,8 +357,9 @@ export default function PerformanceTable({ companies }) {
             </tbody>
           </table>
           <p className="stk-note mb-0">
-            Start price = the first entry in the stock&apos;s log (its earliest trade or its
-            watchlist entry). Profit/loss is per share against the latest traded price.
+            Click a stock to open its company analysis. Start price = the first entry in the
+            stock&apos;s log (its earliest trade or its watchlist entry). Profit/loss is per share
+            against the latest traded price.
           </p>
         </div>
       )}
@@ -347,4 +369,5 @@ export default function PerformanceTable({ companies }) {
 
 PerformanceTable.propTypes = {
   companies: PropTypes.array.isRequired,
+  onOpenCompany: PropTypes.func.isRequired,
 };
