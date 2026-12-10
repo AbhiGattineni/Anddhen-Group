@@ -224,7 +224,6 @@ const EMPTY = {
   side: 'buy',
   price: '',
   currency: 'USD',
-  quantity: '',
   tradeDate: '',
   description: '',
   sourceUrl: '',
@@ -249,7 +248,6 @@ function TradeForm({ show, trade, onClose, onSave }) {
             side: trade.side,
             price: String(trade.price),
             currency: trade.currency,
-            quantity: String(trade.quantity),
             tradeDate: trade.tradeDate,
             description: trade.description || '',
             sourceUrl: trade.sourceUrl || '',
@@ -283,7 +281,6 @@ function TradeForm({ show, trade, onClose, onSave }) {
     if (!f.ticker.trim() || !f.picked)
       return setError('Choose the stock from the dropdown list (type a ticker or company name).');
     if (!(Number(f.price) > 0)) return setError('Enter the price per share.');
-    if (!(Number(f.quantity) > 0)) return setError('Enter the quantity.');
     if (!/^[A-Za-z]{3,5}$/.test(f.currency.trim()))
       return setError('Enter a currency code like USD.');
     if (f.sourceUrl.trim() && !cleanUrl(f.sourceUrl))
@@ -305,7 +302,6 @@ function TradeForm({ show, trade, onClose, onSave }) {
     return undefined;
   };
 
-  const total = Number(f.price) * Number(f.quantity);
   return (
     <Modal show={show} onHide={onClose} centered size="lg">
       <Form onSubmit={submit}>
@@ -403,23 +399,13 @@ function TradeForm({ show, trade, onClose, onSave }) {
               </datalist>
             </Col>
             <Col md={2} xs={4}>
-              <Form.Label className="fw-semibold">Price</Form.Label>
+              <Form.Label className="fw-semibold">Price (1 share)</Form.Label>
               <Form.Control
                 type="number"
                 step="any"
                 min="0"
                 value={f.price}
                 onChange={set('price')}
-              />
-            </Col>
-            <Col md={2} xs={4}>
-              <Form.Label className="fw-semibold">Quantity</Form.Label>
-              <Form.Control
-                type="number"
-                step="any"
-                min="0"
-                value={f.quantity}
-                onChange={set('quantity')}
               />
             </Col>
             <Col xs={12}>
@@ -459,11 +445,9 @@ function TradeForm({ show, trade, onClose, onSave }) {
               />
             </Col>
           </Row>
-          {total > 0 && f.currency && (
-            <div className="small text-muted mt-2">
-              Total: {money(total, f.currency.toUpperCase())}
-            </div>
-          )}
+          <div className="small text-muted mt-2">
+            Every stock is discussed as 1 share, so returns compare fairly.
+          </div>
           {error && <div className="alert alert-danger py-2 mt-3 mb-0">{error}</div>}
         </Modal.Body>
         <Modal.Footer>
@@ -707,9 +691,10 @@ function LtpFigure({ trade, quote }) {
   if (quote.currency && trade.currency && quote.currency !== trade.currency) {
     return <span className="ltp-none">LTP {money(quote.price, quote.currency)}</span>;
   }
+  // Per share: every trade is discussed as 1 share.
   const diff = quote.price - trade.price;
   const pct = trade.price ? (diff / trade.price) * 100 : 0;
-  const pnl = trade.side === 'buy' ? diff * trade.quantity : -diff * trade.quantity;
+  const pnl = trade.side === 'buy' ? diff : -diff;
   const cls = pnl > 0 ? 'up' : pnl < 0 ? 'down' : '';
   const sign = n => (n > 0 ? '+' : n < 0 ? '−' : '');
   return (
@@ -750,8 +735,8 @@ function TickerSummary({ ticker, trades }) {
     const by = {};
     list.forEach(t => {
       const b = by[t.currency] || { cost: 0, qty: 0 };
-      b.cost += t.price * t.quantity;
-      b.qty += t.quantity;
+      b.cost += t.price;
+      b.qty += 1;
       by[t.currency] = b;
     });
     return Object.entries(by).map(([c, b]) => money(b.cost / b.qty, c));
@@ -1210,7 +1195,6 @@ export default function TradeJournal() {
       ) : (
         pageItems.map(t => {
           const mine = isMine(t);
-          const total = t.price * t.quantity;
           return (
             <div key={t.id} className={`tj-card${mine ? ' mine' : ''}`}>
               <div className="tj-card-head">
@@ -1239,10 +1223,7 @@ export default function TradeJournal() {
                 />
               </div>
               <div className="tj-figures">
-                <span>
-                  {t.quantity.toLocaleString()} × {money(t.price, t.currency)}
-                </span>
-                <span className="fw-semibold">= {money(total, t.currency)}</span>
+                <span className="fw-semibold">{money(t.price, t.currency)}</span>
                 <span className="text-muted">{fmtDate(t.tradeDate)}</span>
                 <LtpFigure trade={t} quote={priceForTrade(live, t)} />
               </div>

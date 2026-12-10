@@ -9,6 +9,9 @@
  *       give every company and Trade Journal trade a sector from the shared
  *       list (src/services/stocks/sectors.js): firestore/sector-overrides.json
  *       first, then Yahoo's sector/industry, else "Other". Dry run unless --apply.
+ *   node firestore/stocksAdmin.js one-share [--apply]
+ *       set every Trade Journal trade to 1 share (stocks are discussed per
+ *       share). Prints only counts — no tickers, aliases or quantities.
  */
 const admin = require('firebase-admin');
 const fs = require('fs');
@@ -226,8 +229,22 @@ async function sectors() {
   );
 }
 
+async function oneShare() {
+  const trades = await db.collection('trades').get();
+  const todo = trades.docs.filter(d => d.data().quantity !== 1);
+  console.log(`${apply ? 'APPLY' : 'DRY RUN'} · ${todo.length} of ${trades.size} trades to set to 1 share`);
+  if (!apply) return;
+  for (let i = 0; i < todo.length; i += 400) {
+    const batch = db.batch();
+    todo.slice(i, i + 400).forEach(d => batch.update(d.ref, { quantity: 1 }));
+    await batch.commit();
+  }
+  console.log(`Updated ${todo.length} trades.`);
+}
+
 (async () => {
-  if (mode === 'list') await list();
+  if (mode === 'one-share') await oneShare();
+  else if (mode === 'list') await list();
   else if (mode === 'lookup')
     await lookup(
       String(rest[0] || '')
@@ -237,7 +254,7 @@ async function sectors() {
     );
   else if (mode === 'sectors') await sectors();
   else {
-    console.error('Usage: stocksAdmin.js list | lookup "a;b" | sectors [--apply]');
+    console.error('Usage: stocksAdmin.js list | lookup "a;b" | sectors [--apply] | one-share [--apply]');
     process.exit(1);
   }
   process.exit(0);

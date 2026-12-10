@@ -8,7 +8,9 @@ import { mapSector, OTHER, SECTORS } from 'src/services/stocks/sectors';
 /**
  * Bulk import of buy trades into the Trade Journal, posted under the signed-in
  * user's own alias (e.g. old holdings from a broker app).
- * One line per trade:  TICKER, quantity, average price[, YYYY-MM-DD]
+ * One line per stock:  TICKER, price[, YYYY-MM-DD]. Every stock is discussed
+ * as 1 share; an older "TICKER, quantity, price" line still works (the
+ * quantity is ignored).
  * Tickers Yahoo doesn't know (delisted, renamed) are still added so every
  * holding stays visible; a 0 price (e.g. demerger shares) is recorded as 0.01.
  */
@@ -27,23 +29,25 @@ function parse(text, defaultDate) {
         .split(/[,\t]+|\s{2,}|\s(?=\d)/)
         .map(s => s.trim())
         .filter(Boolean);
-      const [ticker = '', qty = '', price = '', date = ''] = parts;
+      const [ticker = '', ...rest] = parts;
+      const date = rest.find(x => DATE_RE.test(x)) || '';
+      const nums = rest.filter(x => !DATE_RE.test(x));
+      const price = nums.length ? nums[nums.length - 1] : '';
       const row = {
         line: i + 1,
         raw: line,
         ticker: ticker.toUpperCase().replace(/\.(NS|BO)$/, ''),
-        quantity: Number(String(qty).replace(/,/g, '')),
         price: Number(String(price).replace(/,/g, '')),
         tradeDate: date || defaultDate,
         error: '',
         warning: '',
       };
-      if (row.price === 0) {
+      if (price === '') row.price = NaN;
+      else if (row.price === 0) {
         row.price = MIN_PRICE;
         row.warning = `Price 0 recorded as ${MIN_PRICE}`;
       }
       if (!row.ticker || row.ticker.length > 20) row.error = 'Missing ticker';
-      else if (!(row.quantity > 0)) row.error = 'Quantity must be more than 0';
       else if (!(row.price > 0)) row.error = 'Price must be more than 0';
       else if (!DATE_RE.test(row.tradeDate)) row.error = 'Date must be YYYY-MM-DD';
       return row;
@@ -136,7 +140,7 @@ export default function BulkTrades({ user, me, onAlias, myTrades, onClose }) {
           currency,
           side: 'buy',
           price: r.price,
-          quantity: r.quantity,
+          quantity: 1,
           tradeDate: r.tradeDate,
           description: note,
           sector: r.sector && r.sector !== OTHER ? r.sector : sector,
@@ -164,8 +168,8 @@ export default function BulkTrades({ user, me, onAlias, myTrades, onClose }) {
         <div>
           <strong>Bulk import trades</strong>
           <div className="small text-muted">
-            One per line: <code>TICKER, quantity, average price, YYYY-MM-DD</code> (date optional —
-            uses the default below). Added as buys under your alias.
+            One per line: <code>TICKER, price, YYYY-MM-DD</code> (date optional — uses the default
+            below), no commas inside numbers. Added as 1-share buys under your alias.
           </div>
         </div>
         <button type="button" className="btn-close" aria-label="Close" onClick={onClose} />
@@ -174,7 +178,7 @@ export default function BulkTrades({ user, me, onAlias, myTrades, onClose }) {
         as="textarea"
         rows={6}
         className="font-monospace small mb-2"
-        placeholder={'RELIANCE, 44, 1224.83\nSBIN, 57, 436.55, 2019-06-14'}
+        placeholder={'RELIANCE, 1224.83\nSBIN, 436.55, 2019-06-14'}
         value={text}
         onChange={e => {
           setText(e.target.value);
@@ -235,8 +239,7 @@ export default function BulkTrades({ user, me, onAlias, myTrades, onClose }) {
                   <th>#</th>
                   <th>Ticker</th>
                   <th>Company</th>
-                  <th className="text-end">Qty</th>
-                  <th className="text-end">Avg price</th>
+                  <th className="text-end">Price</th>
                   <th>Date</th>
                   <th>Sector</th>
                   <th>Status</th>
@@ -248,7 +251,6 @@ export default function BulkTrades({ user, me, onAlias, myTrades, onClose }) {
                     <td className="text-muted small">{r.line}</td>
                     <td className="fw-semibold">{r.ticker || r.raw}</td>
                     <td className="small">{r.companyName || '—'}</td>
-                    <td className="text-end">{r.quantity || '—'}</td>
                     <td className="text-end">{r.price ? r.price.toFixed(2) : '—'}</td>
                     <td className="small text-nowrap">{r.tradeDate || '—'}</td>
                     <td className="small text-nowrap">
