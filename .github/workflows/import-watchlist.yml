@@ -9,6 +9,15 @@ name: Import stock watchlist
 on:
   workflow_dispatch:
     inputs:
+      task:
+        description: 'What to run'
+        type: choice
+        options: [import, remove, list, lookup, sectors]
+        default: import
+      query:
+        description: 'For lookup: names to search, separated by ;'
+        type: string
+        default: ''
       apply:
         description: 'Actually write (false = dry run, just list matches)'
         type: boolean
@@ -73,8 +82,16 @@ jobs:
           GCLOUD_PROJECT: anddhen
           ALIAS: ${{ inputs.alias }}
           REMOVE: ${{ inputs.remove }}
+          TASK: ${{ inputs.task }}
+          QUERY: ${{ inputs.query }}
         run: |
-          if [ -n "$REMOVE" ]; then
+          if [ "$TASK" = list ]; then
+            node firestore/stocksAdmin.js list
+          elif [ "$TASK" = lookup ]; then
+            node firestore/stocksAdmin.js lookup "$QUERY"
+          elif [ "$TASK" = sectors ]; then
+            node firestore/stocksAdmin.js sectors ${{ inputs.apply && '--apply' || '' }}
+          elif [ "$TASK" = remove ] || [ -n "$REMOVE" ]; then
             node firestore/importWatchlist.js --remove "$REMOVE" ${{ inputs.apply && '--apply' || '' }}
           else
             node firestore/importWatchlist.js --alias "$ALIAS" \
