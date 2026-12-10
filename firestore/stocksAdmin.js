@@ -169,7 +169,19 @@ async function sectors() {
     const c = d.data();
     const r = await decide(c.ticker, c.name, c.sector);
     byTicker[base(c.ticker)] = r.sector;
-    const same = c.sector === r.sector;
+    // Companies saved with the symbol as their name get Yahoo's company name.
+    let name = c.name;
+    if (!name || String(name).toUpperCase() === String(c.ticker).toUpperCase()) {
+      const hit = (await search(c.ticker)).find(
+        h => String(h.symbol).toUpperCase() === String(c.ticker).toUpperCase()
+      );
+      if (hit && (hit.longname || hit.shortname)) {
+        name = String(hit.longname || hit.shortname).slice(0, 100);
+        console.log(`  name: ${c.name || '—'} → ${name}`);
+      }
+      await sleep(250);
+    }
+    const same = c.sector === r.sector && name === c.name;
     if (!same) changed += 1;
     console.log(
       `${same ? '=' : apply ? '✓' : '·'} ${String(c.ticker || '').padEnd(16)} ${String(c.name || '')
@@ -179,7 +191,7 @@ async function sectors() {
           .slice(0, 24)
           .padEnd(24)} → ${r.sector}  (${r.from})`
     );
-    if (apply && !same) await d.ref.update({ sector: r.sector });
+    if (apply && !same) await d.ref.update({ sector: r.sector, name });
   }
 
   console.log('\nTrade Journal trades');
