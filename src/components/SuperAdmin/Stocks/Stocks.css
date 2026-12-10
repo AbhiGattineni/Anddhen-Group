@@ -1209,3 +1209,9 @@
   border-color: var(--s-line);
   border-radius: 12px;
 }
+
+.pf-table .pf-sno {
+  width: 56px;
+  text-align: center;
+  font-size: 0.8rem;
+}
