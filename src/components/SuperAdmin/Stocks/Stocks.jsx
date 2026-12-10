@@ -1,6 +1,8 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import PropTypes from 'prop-types';
 import { useRole } from 'src/services/roles/RoleContext';
+import { useLivePrices } from 'src/services/stocks/livePrices';
+import LtpBar from './LtpBar';
 import { ensureDefaultParameters, listParameters, listCompanies } from 'src/services/stocks/stocks';
 import CompanyAnalysis from './CompanyAnalysis';
 import ParameterManager from './ParameterManager';
@@ -25,6 +27,8 @@ const Stocks = ({ isPublic = false }) => {
   const canEdit = !!role && !role.loading && role.isAtLeast('admin');
   const tabs = TABS.filter(t => t.id !== 'params' || canEdit);
   const [tab, setTab] = useState('performance');
+  // One LTP strip in the header, shared by every tab.
+  const live = useLivePrices();
   // Company Analysis opens as a pop-up from a Performance or Sectors row.
   const [companyTarget, setCompanyTarget] = useState(null);
   const [parameters, setParameters] = useState([]);
@@ -67,6 +71,7 @@ const Stocks = ({ isPublic = false }) => {
               ? 'Real trades and the reasoning behind them, live prices, performance and sector views. Traders appear only by alias.'
               : 'Log trades, track live prices and score companies on your own parameters.'}
           </p>
+          <LtpBar live={live} canRefresh />
         </div>
         {!loading && (
           <div className="stk-kpis">
