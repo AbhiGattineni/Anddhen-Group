@@ -390,7 +390,8 @@ service cloud.firestore {
         // …anyone else may only vote (never on their own post).
         || (!ownsTrade(tradeId) && voteMatches('t-' + tradeId))
       );
-      allow delete: if signedIn() && (ownsTrade(tradeId) || isAdminish());
+      // Only the author edits or deletes it — nobody else, admins included.
+      allow delete: if signedIn() && ownsTrade(tradeId);
 
       match /notes/{noteId} {
         allow read: if true;
@@ -402,7 +403,7 @@ service cloud.firestore {
           && request.resource.data.up == 0 && request.resource.data.down == 0;
         allow update: if signedIn()
           && !ownsTrade(tradeId) && voteMatches('n-' + tradeId + '-' + noteId);
-        allow delete: if signedIn() && (ownsTrade(tradeId) || isAdminish());
+        allow delete: if signedIn() && ownsTrade(tradeId);
       }
     }
     // Company Analysis logs: any signed-in user, under their own alias.

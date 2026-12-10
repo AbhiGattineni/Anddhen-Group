@@ -6,7 +6,7 @@ import { subscribeTrades } from 'src/services/stocks/tradeJournal';
 import { subscribeWatchlist } from 'src/services/stocks/watchlist';
 import { useLivePrices } from 'src/services/stocks/livePrices';
 import { callFunction } from 'src/services/connector/functions';
-import { buildRows } from './PerformanceTable';
+import { buildRows, openTarget } from './PerformanceTable';
 import LtpBar from './LtpBar';
 import { mapSector, OTHER, SECTORS } from 'src/services/stocks/sectors';
 
@@ -54,7 +54,7 @@ function snapshotPairs(snapshots) {
   return out;
 }
 
-const SectorDashboard = ({ companies, parameters, onCompaniesChange }) => {
+const SectorDashboard = ({ companies, parameters, onCompaniesChange, onOpenCompany }) => {
   const live = useLivePrices();
   const [snapshots, setSnapshots] = useState(null);
   const [trades, setTrades] = useState(null);
@@ -107,7 +107,7 @@ const SectorDashboard = ({ companies, parameters, onCompaniesChange }) => {
         type: saved ? 'success' : 'warning',
         text: saved
           ? `Classified ${saved} of ${todo.length} companies into sectors.`
-          : 'Yahoo Finance had no sector for these companies — they are in Other. Change it in Company Analysis.',
+          : 'Yahoo Finance had no sector for these companies — they are in Other. Click a stock to change it.',
       });
     } catch (e) {
       setMsg({ type: 'danger', text: `Could not look up sectors: ${e.message || e}` });
@@ -179,7 +179,11 @@ const SectorDashboard = ({ companies, parameters, onCompaniesChange }) => {
 
   if (sectors === null) return <div className="stk-card text-muted">Loading sectors…</div>;
   if (sectors.length === 0) {
-    return <div className="stk-card text-muted">No stocks yet — add some in Company Analysis.</div>;
+    return (
+      <div className="stk-card text-muted">
+        No stocks yet — add some from Performance or the Trade Journal.
+      </div>
+    );
   }
 
   const ranked = sectors.filter(s => s.name !== OTHER && s.avgPct != null);
@@ -347,7 +351,12 @@ const SectorDashboard = ({ companies, parameters, onCompaniesChange }) => {
                     </thead>
                     <tbody>
                       {s.stocks.map((st, i) => (
-                        <tr key={st.id}>
+                        <tr
+                          key={st.id}
+                          className="pf-row"
+                          title="Open company analysis"
+                          onClick={() => onOpenCompany(openTarget(st))}
+                        >
                           <td className="text-muted small">{i + 1}</td>
                           <td>
                             <div className="fw-semibold">{st.ticker}</div>
@@ -387,6 +396,7 @@ SectorDashboard.propTypes = {
   companies: PropTypes.array.isRequired,
   parameters: PropTypes.array.isRequired,
   onCompaniesChange: PropTypes.func.isRequired,
+  onOpenCompany: PropTypes.func.isRequired,
 };
 
 export default SectorDashboard;

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import PropTypes from 'prop-types';
+import { Modal } from 'react-bootstrap';
 import { saveCompany } from 'src/services/stocks/stocks';
 import { callFunction } from 'src/services/connector/functions';
 import { useLivePrices, priceForCompany } from 'src/services/stocks/livePrices';
@@ -50,11 +51,12 @@ SectorSelect.propTypes = {
 };
 
 /**
- * Company Analysis: pick a company from the dropdown, set its sector, and
- * keep a log about it. Everyone's trades, notes and logs for the company
- * show in one timeline.
+ * Company Analysis, as a pop-up opened from a Performance row: the company's
+ * sector, latest price, watchlist entry and logs, with everyone's trades,
+ * notes and logs in one timeline. `target` is { companyId }, { journalKey }
+ * (a Trade Journal stock that isn't a tracked company yet) or { add: true }.
  */
-const CompanyAnalysis = ({ companies, onCompaniesChange }) => {
+const CompanyAnalysis = ({ target, onHide, companies, onCompaniesChange }) => {
   const { user } = useAuth();
   const live = useLivePrices();
   const [companyId, setCompanyId] = useState('');
@@ -88,13 +90,19 @@ const CompanyAnalysis = ({ companies, onCompaniesChange }) => {
     st => companies.find(c => companyMatchesStock(c, st, journalSymbol(live, st))),
     [companies, live]
   );
-  const unlinkedStocks = journalStocks.filter(st => !linkedCompany(st));
+  // A Trade Journal stock that isn't a tracked company yet.
+  const journalStock =
+    !company && target?.journalKey
+      ? journalStocks.find(st => st.key === target.journalKey) || null
+      : null;
   const companyTrades = useMemo(() => {
-    if (!company) return [];
+    if (!company && !journalStock) return [];
     const keys = new Set(
-      journalStocks
-        .filter(st => companyMatchesStock(company, st, journalSymbol(live, st)))
-        .map(st => st.key)
+      company
+        ? journalStocks
+            .filter(st => companyMatchesStock(company, st, journalSymbol(live, st)))
+            .map(st => st.key)
+        : [journalStock.key]
     );
     return (trades || []).filter(t =>
       keys.has(
@@ -103,18 +111,18 @@ const CompanyAnalysis = ({ companies, onCompaniesChange }) => {
           .toUpperCase()}`
       )
     );
-  }, [company, journalStocks, trades, live]);
+  }, [company, journalStock, journalStocks, trades, live]);
 
   // ---- Watchlist
   const [watching, setWatching] = useState(false);
-  const watchCompany = async target => {
-    if (!user || !target) return;
+  const watchCompany = async co => {
+    if (!user || !co) return;
     setWatching(true);
     try {
-      const w = await addToWatchlist(user.uid, target.id);
+      const w = await addToWatchlist(user.uid, co.id);
       setMsg({
         type: 'success',
-        text: `${target.name} added to the watchlist at ${money(w.price, w.currency)} per share.`,
+        text: `${co.name} added to the watchlist at ${money(w.price, w.currency)} per share.`,
       });
     } catch (e) {
       setMsg({
@@ -224,73 +232,49 @@ const CompanyAnalysis = ({ companies, onCompaniesChange }) => {
     }
   };
 
-  const sorted = useMemo(
-    () => [...companies].sort((a, b) => String(a.name).localeCompare(String(b.name))),
-    [companies]
-  );
+  // Open on whatever was clicked.
+  useEffect(() => {
+    setMsg(null);
+    setLogText('');
+    setShowAdd(!!target?.add);
+    if (target?.companyId) setCompanyId(target.companyId);
+    else if (target?.journalKey) {
+      const st = journalStocks.find(x => x.key === target.journalKey);
+      const linked = st && linkedCompany(st);
+      setCompanyId(linked ? linked.id : '');
+    } else setCompanyId('');
+    // Only when a new row is opened, not on every price tick.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [target]);
+
+  const shownCompany =
+    company ||
+    (journalStock
+      ? { name: journalStock.name || journalStock.ticker, ticker: journalStock.ticker }
+      : null);
+
+  const title = target?.add && !company ? 'Add company' : shownCompany?.name || 'Company';
 
   return (
-    <div className="ca-wrap">
-      <div className="stk-card">
-        <div className="ca-toolbar">
-          <div className="ca-field ca-company">
-            <label className="stk-label" htmlFor="ca-company">
-              Company
-            </label>
-            <select
-              id="ca-company"
-              className="form-select stk-company-select"
-              value={companyId}
-              onChange={e => {
-                const v = e.target.value;
-                setMsg(null);
-                if (v.startsWith('journal:')) {
-                  const st = journalStocks.find(x => `journal:${x.key}` === v);
-                  if (st) handlePickJournalStock(st);
-                } else {
-                  setCompanyId(v);
-                }
-              }}
-            >
-              <option value="">Select a company…</option>
-              {sorted.map(c => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                  {c.ticker ? ` (${c.ticker})` : ''} · {sectorOf(c.sector)}
-                </option>
-              ))}
-              {unlinkedStocks.length > 0 && (
-                <optgroup label="From the Trade Journal">
-                  {unlinkedStocks.map(st => (
-                    <option key={st.key} value={`journal:${st.key}`}>
-                      {st.name ? `${st.name} (${st.ticker})` : st.ticker}
-                    </option>
-                  ))}
-                </optgroup>
-              )}
-            </select>
-          </div>
-          {company && (
-            <div className="ca-field ca-sector">
-              <label className="stk-label" htmlFor="ca-sector">
-                Sector
-              </label>
-              <SectorSelect
-                id="ca-sector"
-                size="md"
-                value={company.sector}
-                onChange={changeSector}
-              />
-            </div>
+    <Modal show={!!target} onHide={onHide} size="lg" centered scrollable className="stk-modal">
+      <Modal.Header closeButton>
+        <Modal.Title as="div" className="ca-modal-title">
+          <i className="bi bi-building me-2" />
+          <span>{title}</span>
+          {shownCompany?.ticker && !(target?.add && !company) && (
+            <span className="text-muted fw-normal ms-2 small">{shownCompany.ticker}</span>
           )}
-          <div className="ca-actions">
-            <button type="button" className="btn stk-btn-ghost" onClick={() => setShowAdd(s => !s)}>
-              <i className="bi bi-plus-lg me-1" />
-              Add company
-            </button>
+        </Modal.Title>
+      </Modal.Header>
+      <Modal.Body className="stk-wrap ca-modal-body">
+        {company && (
+          <div className="ca-field ca-sector mb-3">
+            <label className="stk-label" htmlFor="ca-sector">
+              Sector
+            </label>
+            <SectorSelect id="ca-sector" value={company.sector} onChange={changeSector} />
           </div>
-        </div>
-
+        )}
         {showAdd && (
           <div className="ca-panel">
             <div className="position-relative mb-2">
@@ -420,67 +404,81 @@ const CompanyAnalysis = ({ companies, onCompaniesChange }) => {
             )}
           </div>
         )}
-        {msg && <div className={`alert alert-${msg.type} py-2 mt-3 mb-0`}>{msg.text}</div>}
-      </div>
-
-      {!company ? (
-        <div className="stk-card stk-empty">
-          <i className="bi bi-building" />
-          <div>
-            <strong>Pick a company</strong>
-            <p>Choose one from the dropdown to see its logs and add your own.</p>
+        {journalStock && !company && (
+          <div className="ca-panel d-flex flex-wrap gap-2 align-items-center justify-content-between">
+            <span className="small text-muted">
+              Only in the Trade Journal so far. Track it as a company to set its sector and add
+              logs.
+            </span>
+            <button
+              type="button"
+              className="btn btn-sm stk-btn"
+              disabled={!user}
+              onClick={() => handlePickJournalStock(journalStock)}
+            >
+              <i className="bi bi-plus-lg me-1" />
+              Track company
+            </button>
           </div>
-        </div>
-      ) : (
-        <div className="stk-card">
-          <div className="stk-card-head">
-            <div>
-              <h6 className="stk-card-title">Logs · {company.name}</h6>
-              <p className="stk-card-sub">
-                Notes, news and views about this company — posted under your alias.
-              </p>
-            </div>
+        )}
+        {msg && <div className={`alert alert-${msg.type} py-2 mb-3`}>{msg.text}</div>}
+        {company && (
+          <div className="ca-logs">
+            <h6 className="stk-card-title mb-1">Logs</h6>
+            <p className="stk-card-sub mb-2">
+              Notes, news and views about this company — posted under your alias.
+            </p>
+            {user ? (
+              <div className="ca-log-form">
+                <textarea
+                  className="form-control"
+                  rows={3}
+                  maxLength={2000}
+                  placeholder={`What's new with ${company.name}? Results, news, why you're watching it…`}
+                  value={logText}
+                  onChange={e => setLogText(e.target.value)}
+                />
+                <button
+                  type="button"
+                  className="btn stk-btn"
+                  disabled={posting || !logText.trim()}
+                  onClick={postLog}
+                >
+                  <i className="bi bi-send me-1" />
+                  {posting ? 'Adding…' : 'Add log'}
+                </button>
+              </div>
+            ) : (
+              <p className="text-muted small">Log in to add logs.</p>
+            )}
           </div>
-          {user ? (
-            <div className="ca-log-form">
-              <textarea
-                className="form-control"
-                rows={3}
-                maxLength={2000}
-                placeholder={`What's new with ${company.name}? Results, news, why you're watching it…`}
-                value={logText}
-                onChange={e => setLogText(e.target.value)}
-              />
-              <button
-                type="button"
-                className="btn stk-btn"
-                disabled={posting || !logText.trim()}
-                onClick={postLog}
-              >
-                <i className="bi bi-send me-1" />
-                {posting ? 'Adding…' : 'Add log'}
-              </button>
-            </div>
-          ) : (
-            <p className="text-muted small">Log in to add logs.</p>
-          )}
-          <LtpBar live={live} canRefresh />
-          <CompanyTimeline
-            company={company}
-            trades={companyTrades}
-            watch={watch}
-            quote={quote}
-            logs={logs}
-            myAliasId={myAliasId}
-            onDeleteLog={removeLog}
-          />
-        </div>
-      )}
-    </div>
+        )}
+        {shownCompany && (
+          <>
+            <LtpBar live={live} canRefresh />
+            <CompanyTimeline
+              company={shownCompany}
+              trades={companyTrades}
+              watch={watch}
+              quote={quote}
+              logs={company ? logs : []}
+              myAliasId={myAliasId}
+              onDeleteLog={removeLog}
+            />
+          </>
+        )}
+      </Modal.Body>
+    </Modal>
   );
 };
 
 CompanyAnalysis.propTypes = {
+  target: PropTypes.shape({
+    companyId: PropTypes.string,
+    journalKey: PropTypes.string,
+    add: PropTypes.bool,
+  }),
+  onHide: PropTypes.func.isRequired,
   companies: PropTypes.array.isRequired,
   onCompaniesChange: PropTypes.func.isRequired,
 };
