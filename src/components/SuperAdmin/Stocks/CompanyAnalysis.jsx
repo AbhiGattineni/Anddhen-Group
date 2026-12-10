@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import PropTypes from 'prop-types';
 import {
   listCompanySnapshots,
@@ -16,7 +16,6 @@ import { subscribeTrades } from 'src/services/stocks/tradeJournal';
 import { subscribeWatchlist, addToWatchlist } from 'src/services/stocks/watchlist';
 import { useAuth } from 'src/hooks/useAuth';
 import {
-  JournalStocks,
   CompanyTimeline,
   buildJournalStocks,
   journalSymbol,
@@ -43,6 +42,9 @@ const CompanyAnalysis = ({ parameters, companies, onCompaniesChange }) => {
   const [prevQuarter, setPrevQuarter] = useState('');
   // Saved quarters for the selected company, newest first.
   const [history, setHistory] = useState([]);
+  const autoSynced = useRef(new Set());
+  const companiesRef = useRef(companies);
+  companiesRef.current = companies;
   const [source, setSource] = useState('');
   const [loading, setLoading] = useState(false);
   const [fetching, setFetching] = useState(false);
@@ -177,15 +179,83 @@ const CompanyAnalysis = ({ parameters, companies, onCompaniesChange }) => {
     }
   }, []);
 
+  // Pull the last reported quarters from Yahoo and save them, so the
+  // health check and recommendation work without typing anything.
+  // Quarters someone saved by hand are never overwritten.
+  const syncFromYahoo = useCallback(
+    async (target, saved, { silent } = {}) => {
+      if (!target?.ticker || !parameters.length) return null;
+      setFetching(true);
+      if (!silent) setMsg(null);
+      try {
+        const res = await callFunction('stockMetrics', {
+          ticker: target.ticker,
+          parameters: parameters.map(p => ({ key: p.key, name: p.name, unit: p.unit })),
+        });
+        const manual = new Set(saved.filter(h => h.source === 'manual').map(h => h.quarter));
+        let quarters = res.history || [];
+        if (!quarters.length && Object.values(res.values || {}).some(v => v?.value != null)) {
+          quarters = [{ quarter: currentQuarter(), values: res.values }];
+        }
+        const toSave = quarters.filter(h => !manual.has(h.quarter));
+        await Promise.all(
+          toSave.map(h =>
+            saveSnapshot({
+              companyId: target.id,
+              companyName: target.name,
+              sector: target.sector || res.sector || '',
+              quarter: h.quarter,
+              source: 'yahoo',
+              values: h.values,
+            })
+          )
+        );
+        if (res.sector && !target.sector) {
+          await saveCompany({ ...target, sector: res.sector });
+          await onCompaniesChange();
+        }
+        if (!silent || !toSave.length) {
+          setMsg({
+            type: toSave.length ? 'info' : 'warning',
+            text: toSave.length
+              ? `Loaded ${toSave.length} reported quarter${toSave.length > 1 ? 's' : ''} from Yahoo Finance.`
+              : `Yahoo Finance has no quarterly results for ${target.ticker} — enter values by hand and save.`,
+          });
+        }
+        return toSave.length;
+      } catch (e) {
+        setMsg({
+          type: 'danger',
+          text: `Could not fetch results for ${target.name}: ${e.message || e}`,
+        });
+        return null;
+      } finally {
+        setFetching(false);
+      }
+    },
+    [parameters, onCompaniesChange]
+  );
+
   useEffect(() => {
     let alive = true;
-    loadHistory(companyId).then(list => {
-      if (alive) setQuarter(list[0]?.quarter || (companyId ? currentQuarter() : ''));
+    loadHistory(companyId).then(async list => {
+      if (!alive) return;
+      setQuarter(list[0]?.quarter || (companyId ? currentQuarter() : ''));
+      // Nothing (or one quarter) saved yet: fetch reported quarters once.
+      const target = companiesRef.current.find(c => c.id === companyId);
+      if (target?.ticker && list.length < 2 && !autoSynced.current.has(companyId)) {
+        autoSynced.current.add(companyId);
+        const n = await syncFromYahoo(target, list, { silent: true });
+        if (n && alive) {
+          const fresh = await loadHistory(companyId);
+          if (alive) setQuarter(fresh[0]?.quarter || currentQuarter());
+        }
+      }
     });
     return () => {
       alive = false;
     };
-  }, [companyId, loadHistory]);
+  }, [companyId, loadHistory, syncFromYahoo]);
 
   // Values for the chosen quarter, and the previous quarter that has data.
   useEffect(() => {
@@ -207,49 +277,10 @@ const CompanyAnalysis = ({ parameters, companies, onCompaniesChange }) => {
 
   const handleFetch = async () => {
     if (!company) return;
-    setFetching(true);
-    setMsg(null);
-    try {
-      const res = await callFunction('stockMetrics', {
-        company: company.name,
-        ticker: company.ticker || '',
-        exchange: company.exchange || '',
-        sector: company.sector || '',
-        quarter,
-        parameters: parameters.map(p => ({
-          key: p.key,
-          name: p.name,
-          unit: p.unit,
-          higherIsBetter: p.higherIsBetter,
-        })),
-      });
-      const fetched = res.values || {};
-      setValues(prev => {
-        const next = { ...prev };
-        parameters.forEach(p => {
-          const f = fetched[p.key];
-          if (f && f.value != null) {
-            next[p.key] = { value: f.value, sign: f.sign || prev[p.key]?.sign || '' };
-          }
-        });
-        return next;
-      });
-      setSource(res.source || 'yahoo');
-      // Capture the sector from Yahoo if the company doesn't have one yet.
-      if (res.sector && !company.sector) {
-        await saveCompany({ ...company, sector: res.sector });
-        await onCompaniesChange();
-      }
-      setMsg({ type: 'info', text: res.note || 'Draft loaded — review before saving.' });
-    } catch (e) {
-      setMsg({
-        type: 'danger',
-        text:
-          'Could not fetch data. The stockMetrics Cloud Function must be deployed (uses Yahoo Finance, no API key). ' +
-          (e.message || ''),
-      });
-    } finally {
-      setFetching(false);
+    const n = await syncFromYahoo(company, history);
+    if (n) {
+      const list = await loadHistory(company.id);
+      setQuarter(list[0]?.quarter || quarter);
     }
   };
 
@@ -320,15 +351,6 @@ const CompanyAnalysis = ({ parameters, companies, onCompaniesChange }) => {
   return (
     <div className="ca-wrap">
       <div className="stk-card">
-        <JournalStocks
-          stocks={journalStocks}
-          loading={trades === null}
-          live={live}
-          companies={companies}
-          activeId={companyId}
-          onPick={handlePickJournalStock}
-        />
-
         {/* Toolbar */}
         <div className="ca-toolbar">
           <div className="ca-field ca-company">

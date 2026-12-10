@@ -148,6 +148,7 @@ function csvCell(v) {
 
 function downloadCsv(rows) {
   const head = [
+    'S.No',
     'Ticker',
     'Company',
     'Market',
@@ -162,8 +163,9 @@ function downloadCsv(rows) {
     'Profit/Loss %',
   ];
   const round = n => (n == null ? '' : Math.round(n * 100) / 100);
-  const lines = rows.map(r =>
+  const lines = rows.map((r, i) =>
     [
+      i + 1,
       r.ticker,
       r.name,
       r.market,
@@ -275,6 +277,7 @@ export default function PerformanceTable({ companies }) {
           <table className="table table-sm align-middle pf-table">
             <thead>
               <tr>
+                <th className="pf-sno">S.No</th>
                 {COLUMNS.map(c => (
                   <th
                     key={c.key}
@@ -300,8 +303,9 @@ export default function PerformanceTable({ companies }) {
               </tr>
             </thead>
             <tbody>
-              {shown.map(r => (
+              {shown.map((r, i) => (
                 <tr key={r.id}>
+                  <td className="pf-sno text-muted tabular-nums">{i + 1}</td>
                   <td>
                     <div className="fw-semibold">{r.ticker}</div>
                     <div className="small text-muted pf-name">
