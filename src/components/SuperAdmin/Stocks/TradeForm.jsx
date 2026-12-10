@@ -133,6 +133,7 @@ const EMPTY = {
   side: 'buy',
   price: '',
   currency: 'INR',
+  quantity: '1',
   tradeDate: '',
   description: '',
   sourceUrl: '',
@@ -156,6 +157,7 @@ export default function TradeForm({ show, trade, onClose, onSave }) {
             companyName: trade.companyName || '',
             side: trade.side,
             price: String(trade.price),
+            quantity: String(trade.quantity || 1),
             currency: trade.currency,
             tradeDate: trade.tradeDate,
             description: trade.description || '',
@@ -190,6 +192,7 @@ export default function TradeForm({ show, trade, onClose, onSave }) {
     if (!f.ticker.trim() || !f.picked)
       return setError('Choose the stock from the dropdown list (type a ticker or company name).');
     if (!(Number(f.price) > 0)) return setError('Enter the price per share.');
+    if (!(Number(f.quantity) > 0)) return setError('Enter the quantity (1 or more).');
     if (!/^[A-Za-z]{3,5}$/.test(f.currency.trim()))
       return setError('Enter a currency code like USD.');
     if (f.sourceUrl.trim() && !cleanUrl(f.sourceUrl))
@@ -308,13 +311,26 @@ export default function TradeForm({ show, trade, onClose, onSave }) {
               </datalist>
             </Col>
             <Col md={2} xs={4}>
-              <Form.Label className="fw-semibold">Price (1 share)</Form.Label>
+              <Form.Label className="fw-semibold">Price per share</Form.Label>
               <Form.Control
                 type="number"
                 step="any"
                 min="0"
                 value={f.price}
                 onChange={set('price')}
+              />
+            </Col>
+            <Col md={2} xs={4}>
+              <Form.Label className="fw-semibold">
+                Quantity{' '}
+                <i className="bi bi-lock-fill small text-muted" title="Only you see this" />
+              </Form.Label>
+              <Form.Control
+                type="number"
+                step="any"
+                min="0"
+                value={f.quantity}
+                onChange={set('quantity')}
               />
             </Col>
             <Col xs={12}>
@@ -355,7 +371,8 @@ export default function TradeForm({ show, trade, onClose, onSave }) {
             </Col>
           </Row>
           <div className="small text-muted mt-2">
-            Every stock is discussed as 1 share, so returns compare fairly.
+            <i className="bi bi-lock me-1" />
+            Your quantity is private — only you see it. Everyone else sees this trade as 1 share.
           </div>
           {error && <div className="alert alert-danger py-2 mt-3 mb-0">{error}</div>}
         </Modal.Body>

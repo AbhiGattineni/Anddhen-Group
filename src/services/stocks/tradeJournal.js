@@ -9,6 +9,8 @@
  *
  *  tradeAliases/{aliasId}        public  { alias, createdAt }
  *  tradeAliasOwners/{uid}        private { aliasId, alias, createdAt }
+ *  tradeHoldings/{tradeId}       private { uid, quantity } — the real quantity,
+ *                                         readable only by the trade's author
  *  trades/{tradeId}              public  { aliasId, alias, ticker, companyName, market,
  *                                          currency, side, price, quantity, tradeDate,
  *                                          description, sourceUrl?, up, down, createdAt,
@@ -219,10 +221,21 @@ function tradeFields(f) {
   };
 }
 
+// Real quantity: private to the author. The public trade always holds 1 share.
+const holdingQty = f => {
+  const q = Number(f.quantity);
+  return Number.isFinite(q) && q > 0 ? q : 1;
+};
+
 export async function createTrade(uid, me, fields) {
   const ref = doc(collection(db, 'trades'));
   const batch = writeBatch(db);
   batch.set(doc(db, 'tradeOwners', ref.id), { uid });
+  batch.set(doc(db, 'tradeHoldings', ref.id), {
+    uid,
+    quantity: holdingQty(fields),
+    updatedAt: serverTimestamp(),
+  });
   batch.set(ref, {
     ...tradeFields(fields),
     aliasId: me.aliasId,
@@ -236,13 +249,33 @@ export async function createTrade(uid, me, fields) {
   return ref.id;
 }
 
-export async function updateTrade(tradeId, fields) {
+export async function updateTrade(tradeId, fields, uid) {
   const batch = writeBatch(db);
   batch.update(doc(db, 'trades', tradeId), {
     ...tradeFields(fields),
     updatedAt: serverTimestamp(),
   });
+  if (uid) {
+    batch.set(doc(db, 'tradeHoldings', tradeId), {
+      uid,
+      quantity: holdingQty(fields),
+      updatedAt: serverTimestamp(),
+    });
+  }
   await batch.commit();
+}
+
+/** My real quantities, as { tradeId: quantity }. Private to me (firestore.rules). */
+export function subscribeMyHoldings(uid, onChange, onError) {
+  return onSnapshot(
+    query(collection(db, 'tradeHoldings'), where('uid', '==', uid)),
+    snap =>
+      onChange(Object.fromEntries(snap.docs.map(d => [d.id, Number(d.data().quantity) || 1]))),
+    err => {
+      console.error('subscribeMyHoldings failed:', err);
+      if (onError) onError(err);
+    }
+  );
 }
 
 /** Delete a trade with its timeline. Owner (or admin) only, per firestore.rules. */
@@ -252,6 +285,7 @@ export async function deleteTrade(tradeId) {
   notes.docs.forEach(n => batch.delete(n.ref));
   batch.delete(doc(db, 'trades', tradeId));
   await batch.commit();
+  await deleteDoc(doc(db, 'tradeHoldings', tradeId)).catch(() => {});
   // The private owner doc goes last: the rules above read it.
   await deleteDoc(doc(db, 'tradeOwners', tradeId)).catch(() => {});
 }
