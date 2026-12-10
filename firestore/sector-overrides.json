@@ -1,6 +1,8 @@
 {
   "_note": "Ticker (without .NS/.BO) -> sector from src/services/stocks/sectors.js. Wins over Yahoo.",
+  "AAOI": "IT & Technology",
   "ADANIPORTS": "Travel, Transport & Logistics",
+  "AEROFLEX": "Capital Goods & Engineering",
   "AFCOM": "Travel, Transport & Logistics",
   "AMBUJACEM": "Cement & Building Materials",
   "ARDEE": "Other",
@@ -43,7 +45,7 @@
   "M&M": "Automobile & Auto Parts",
   "MANORAMA": "FMCG & Consumer",
   "MATANGI": "Other",
-  "MONOMARK": "Other",
+  "MONOMARK": "Capital Goods & Engineering",
   "MUTHOOTFIN": "Banking & Finance",
   "NATIONALUM": "Metals & Mining",
   "NCC": "Infrastructure & Construction",
@@ -55,6 +57,7 @@
   "RELIANCE": "Oil, Gas & Fuels",
   "RNITAI": "IT & Technology",
   "RPOWER": "Power & Renewable Energy",
+  "SBIGOLD": "ETFs & Funds",
   "SBIN": "Banking & Finance",
   "SEDEMAC": "Automobile & Auto Parts",
   "SETFGOLD": "ETFs & Funds",
@@ -78,6 +81,7 @@
   "WAAREEENER": "Power & Renewable Energy",
   "WABAG": "Infrastructure & Construction",
   "WIPRO": "IT & Technology",
+  "YATHARTH": "Pharma & Healthcare",
   "YESBANK": "Banking & Finance",
   "ZEEL": "Media & Entertainment"
 }

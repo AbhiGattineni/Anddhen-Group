@@ -36,8 +36,14 @@ export const sectorOf = s => (SECTORS.includes(s) ? s : OTHER);
 const RULES = [
   [/etf|fund|bees/i, 'ETFs & Funds'],
   [/defen[cs]e|aerospace|shipbuild/i, 'Defence & Aerospace'],
-  [/bank|financ|insurance|capital markets|credit|asset management|brokerage|exchange/i, 'Banking & Finance'],
-  [/software|information technology|it services|internet|semiconductor|computer|electronic components|technology/i, 'IT & Technology'],
+  [
+    /bank|financ|insurance|capital markets|credit|asset management|brokerage|exchange/i,
+    'Banking & Finance',
+  ],
+  [
+    /software|information technology|it services|internet|semiconductor|computer|electronic components|technology/i,
+    'IT & Technology',
+  ],
   [/pharma|drug|biotech|medical|health|diagnostic|hospital/i, 'Pharma & Healthcare'],
   [/solar|renewable|utilities|power|electric util/i, 'Power & Renewable Energy'],
   [/oil|gas|petrol|refin|coal|fuel/i, 'Oil, Gas & Fuels'],
@@ -49,12 +55,24 @@ const RULES = [
   [/media|entertainment|broadcast|music|publishing|advertising/i, 'Media & Entertainment'],
   [/jewel|luxury goods/i, 'Gems & Jewellery'],
   [/hotel|resort|lodging|restaurant|leisure/i, 'Hotels & Hospitality'],
-  [/airline|railroad|rail|travel|logistics|transport|marine|shipping|trucking|airport|ports?\b/i, 'Travel, Transport & Logistics'],
+  [
+    /airline|railroad|rail|travel|logistics|transport|marine|shipping|trucking|airport|ports?\b/i,
+    'Travel, Transport & Logistics',
+  ],
   [/real estate|reit|property/i, 'Real Estate'],
   [/textile|apparel|garment/i, 'Textiles'],
-  [/construction|engineering & construction|infrastructure|water/i, 'Infrastructure & Construction'],
-  [/industrial|machinery|electrical equipment|capital goods|engineering/i, 'Capital Goods & Engineering'],
-  [/consumer|food|beverage|tobacco|household|personal products|retail|packaged/i, 'FMCG & Consumer'],
+  [
+    /construction|engineering & construction|infrastructure|water/i,
+    'Infrastructure & Construction',
+  ],
+  [
+    /industrial|machinery|electrical equipment|capital goods|engineering/i,
+    'Capital Goods & Engineering',
+  ],
+  [
+    /consumer|food|beverage|tobacco|household|personal products|retail|packaged/i,
+    'FMCG & Consumer',
+  ],
 ];
 
 /** Map Yahoo's sector/industry (and the name as a hint) onto our list. */

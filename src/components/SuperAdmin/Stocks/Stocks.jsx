@@ -98,11 +98,7 @@ const Stocks = () => {
       ) : (
         <>
           {tab === 'analysis' && (
-            <CompanyAnalysis
-              parameters={parameters}
-              companies={companies}
-              onCompaniesChange={refreshCompanies}
-            />
+            <CompanyAnalysis companies={companies} onCompaniesChange={refreshCompanies} />
           )}
           {tab === 'performance' && <PerformanceTable companies={companies} />}
           {tab === 'sectors' && (

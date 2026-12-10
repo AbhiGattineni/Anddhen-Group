@@ -93,8 +93,12 @@ async function list() {
       const sym = String(c.ticker || '').toUpperCase();
       const q = p[sym];
       console.log(
-        `${sym.padEnd(16)} ${String(c.name || '').slice(0, 36).padEnd(36)} ` +
-          `${String(c.sector || '—').slice(0, 26).padEnd(26)} ` +
+        `${sym.padEnd(16)} ${String(c.name || '')
+          .slice(0, 36)
+          .padEnd(36)} ` +
+          `${String(c.sector || '—')
+            .slice(0, 26)
+            .padEnd(26)} ` +
           `watch ${w[c.id] ? Number(w[c.id].price).toFixed(2) : '—'}  ltp ${q ? Number(q.price).toFixed(2) : '—'}`
       );
     });
@@ -109,7 +113,9 @@ async function lookup(queries) {
       const c = await chart(h.symbol);
       console.log(
         `  ${String(h.symbol).padEnd(16)} ${String(h.exchDisp || h.exchange || '').padEnd(8)} ` +
-          `${String(h.longname || h.shortname || '').slice(0, 44).padEnd(44)} ` +
+          `${String(h.longname || h.shortname || '')
+            .slice(0, 44)
+            .padEnd(44)} ` +
           `${c ? `${c.price.toFixed(2)} on ${c.at}` : 'no price'}  ${h.sector || ''}${h.industry ? ` / ${h.industry}` : ''}`
       );
       await sleep(250);
@@ -160,8 +166,12 @@ async function sectors() {
     const same = c.sector === r.sector;
     if (!same) changed += 1;
     console.log(
-      `${same ? '=' : apply ? '✓' : '·'} ${String(c.ticker || '').padEnd(16)} ${String(c.name || '').slice(0, 34).padEnd(34)} ` +
-        `${String(c.sector || '—').slice(0, 24).padEnd(24)} → ${r.sector}  (${r.from})`
+      `${same ? '=' : apply ? '✓' : '·'} ${String(c.ticker || '').padEnd(16)} ${String(c.name || '')
+        .slice(0, 34)
+        .padEnd(34)} ` +
+        `${String(c.sector || '—')
+          .slice(0, 24)
+          .padEnd(24)} → ${r.sector}  (${r.from})`
     );
     if (apply && !same) await d.ref.update({ sector: r.sector });
   }
@@ -184,7 +194,9 @@ async function sectors() {
     if (t.sector === sector) continue;
     tChanged += 1;
     console.log(
-      `${apply ? '✓' : '·'} ${String(t.ticker).padEnd(14)} ${String(t.companyName || '').slice(0, 30).padEnd(30)} → ${sector}  (${from})`
+      `${apply ? '✓' : '·'} ${String(t.ticker).padEnd(14)} ${String(t.companyName || '')
+        .slice(0, 30)
+        .padEnd(30)} → ${sector}  (${from})`
     );
     if (apply) await d.ref.update({ sector });
   }
@@ -195,7 +207,13 @@ async function sectors() {
 
 (async () => {
   if (mode === 'list') await list();
-  else if (mode === 'lookup') await lookup(String(rest[0] || '').split(';').map(s => s.trim()).filter(Boolean));
+  else if (mode === 'lookup')
+    await lookup(
+      String(rest[0] || '')
+        .split(';')
+        .map(s => s.trim())
+        .filter(Boolean)
+    );
   else if (mode === 'sectors') await sectors();
   else {
     console.error('Usage: stocksAdmin.js list | lookup "a;b" | sectors [--apply]');

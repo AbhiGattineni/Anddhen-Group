@@ -172,7 +172,15 @@ function money(amount, currency) {
  * All Trade Journal activity for one company, from every user: each trade and
  * every timeline note on it, newest first. Authors show as their aliases.
  */
-export function CompanyTimeline({ company, trades, watch, quote }) {
+export function CompanyTimeline({
+  company,
+  trades,
+  watch,
+  quote,
+  logs = [],
+  myAliasId = null,
+  onDeleteLog,
+}) {
   const [notes, setNotes] = useState(null);
   const tradeIds = trades.map(t => t.id).join(',');
 
@@ -203,27 +211,52 @@ export function CompanyTimeline({ company, trades, watch, quote }) {
       list.push({ type: 'note', id: `n-${n.trade.id}-${n.id}`, at: toMs(n.createdAt), n })
     );
     if (watch) list.push({ type: 'watch', id: 'watch', at: toMs(watch.addedAt), w: watch });
+    logs.forEach(l =>
+      list.push({ type: 'log', id: `l-${l.id}`, at: toMs(l.createdAt) || Date.now(), l })
+    );
     return list.sort((a, b) => b.at - a.at);
-  }, [trades, notes, watch]);
+  }, [trades, notes, watch, logs]);
 
   return (
     <div className="ct-panel">
       <div className="d-flex flex-wrap justify-content-between align-items-baseline gap-2 mb-2">
         <h6 className="mb-0">
-          Trade Journal timeline · {company.name}
+          Timeline · {company.name}
           {company.ticker ? <span className="text-muted"> ({company.ticker})</span> : null}
         </h6>
         <span className="small text-muted">
-          {trades.length} trade{trades.length === 1 ? '' : 's'}
+          {logs.length} log{logs.length === 1 ? '' : 's'} · {trades.length} trade
+          {trades.length === 1 ? '' : 's'}
           {notes ? ` · ${notes.length} note${notes.length === 1 ? '' : 's'}` : ' · loading notes…'}
         </span>
       </div>
       {events.length === 0 ? (
-        <div className="small text-muted">No trades or watchlist entry for this company yet.</div>
+        <div className="small text-muted">
+          No logs, trades or watchlist entry for this company yet.
+        </div>
       ) : (
         <ol className="ct-list">
           {events.map(e =>
-            e.type === 'watch' ? (
+            e.type === 'log' ? (
+              <li key={e.id} className="ct-item log">
+                <div className="ct-when">{fmtDay(e.at)}</div>
+                <div className="ct-body">
+                  <span className="ct-log-badge">LOG</span>{' '}
+                  <span className="text-muted small">by {e.l.alias || 'trader'}</span>
+                  {onDeleteLog && myAliasId && e.l.aliasId === myAliasId && (
+                    <button
+                      type="button"
+                      className="btn btn-link btn-sm p-0 ms-2 text-muted"
+                      title="Delete your log"
+                      onClick={() => onDeleteLog(e.l)}
+                    >
+                      <i className="bi bi-trash3" />
+                    </button>
+                  )}
+                  <div className="ct-text">{e.l.text}</div>
+                </div>
+              </li>
+            ) : e.type === 'watch' ? (
               <WatchItem key={e.id} w={e.w} at={e.at} quote={quote} />
             ) : e.type === 'trade' ? (
               <li key={e.id} className={`ct-item trade ${e.t.side}`}>
@@ -280,6 +313,9 @@ CompanyTimeline.propTypes = {
   trades: PropTypes.array.isRequired,
   watch: PropTypes.object,
   quote: PropTypes.shape({ price: PropTypes.number, currency: PropTypes.string }),
+  logs: PropTypes.array,
+  myAliasId: PropTypes.string,
+  onDeleteLog: PropTypes.func,
 };
 
 /** Watchlist entry: the day's price as 1 share bought, and the gain/loss since. */
