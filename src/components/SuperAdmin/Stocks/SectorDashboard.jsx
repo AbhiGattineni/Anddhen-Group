@@ -8,6 +8,7 @@ import { useLivePrices } from 'src/services/stocks/livePrices';
 import { callFunction } from 'src/services/connector/functions';
 import { buildRows } from './PerformanceTable';
 import LtpBar from './LtpBar';
+import { mapSector, OTHER, SECTORS } from 'src/services/stocks/sectors';
 
 /**
  * Sectors: every stock grouped by sector, with per-sector analysis —
@@ -16,7 +17,7 @@ import LtpBar from './LtpBar';
  * typical values of the key parameters.
  */
 
-const UNCLASSIFIED = 'Unclassified';
+const hasSector = c => SECTORS.includes(c.sector) && c.sector !== OTHER;
 const KEY_PARAMS = ['roe', 'peRatio', 'debtToEquity'];
 
 const avg = xs => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
@@ -72,11 +73,11 @@ const SectorDashboard = ({ companies, parameters, onCompaniesChange }) => {
   useEffect(() => subscribeWatchlist(setWatchlist, () => setWatchlist({})), []);
 
   const companyById = useMemo(() => Object.fromEntries(companies.map(c => [c.id, c])), [companies]);
-  const unclassified = companies.filter(c => !c.sector && c.ticker);
+  const unclassified = companies.filter(c => !SECTORS.includes(c.sector) && c.ticker);
 
   // Look up sectors from Yahoo for companies that have none, and save them.
   const classify = async ({ silent } = {}) => {
-    const todo = companies.filter(c => !c.sector && c.ticker);
+    const todo = companies.filter(c => !SECTORS.includes(c.sector) && c.ticker);
     if (!todo.length) return;
     setClassifying(true);
     if (!silent) setMsg(null);
@@ -88,16 +89,17 @@ const SectorDashboard = ({ companies, parameters, onCompaniesChange }) => {
           tickers: chunk.map(c => c.ticker),
         });
         const profiles = res.profiles || {};
-        const found = chunk.filter(c => profiles[c.ticker]?.sector);
-        saved += found.length;
+        // Anything Yahoo can't place goes into Other (it can be changed later).
+        saved += chunk.filter(c => profiles[c.ticker]?.sector).length;
         await Promise.all(
-          found.map(c =>
-            saveCompany({
+          chunk.map(c => {
+            const p = profiles[c.ticker] || {};
+            return saveCompany({
               ...c,
-              sector: profiles[c.ticker].sector,
-              industry: profiles[c.ticker].industry || c.industry || '',
-            })
-          )
+              sector: mapSector({ ...p, name: p.name || c.name }),
+              industry: p.industry || c.industry || '',
+            });
+          })
         );
       }
       await onCompaniesChange();
@@ -105,7 +107,7 @@ const SectorDashboard = ({ companies, parameters, onCompaniesChange }) => {
         type: saved ? 'success' : 'warning',
         text: saved
           ? `Classified ${saved} of ${todo.length} companies into sectors.`
-          : 'Yahoo Finance had no sector for the remaining companies — set it in Company Analysis.',
+          : 'Yahoo Finance had no sector for these companies — they are in Other. Change it in Company Analysis.',
       });
     } catch (e) {
       setMsg({ type: 'danger', text: `Could not look up sectors: ${e.message || e}` });
@@ -130,7 +132,7 @@ const SectorDashboard = ({ companies, parameters, onCompaniesChange }) => {
     const groups = {};
     rows.forEach(r => {
       const company = r.companyId ? companyById[r.companyId] : null;
-      const sector = company?.sector || UNCLASSIFIED;
+      const sector = company && hasSector(company) ? company.sector : r.tradeSector || OTHER;
       const pair = r.companyId ? pairs[r.companyId] : null;
       const rec = pair
         ? recommend(parameters, pair.latest.values || {}, pair.prev?.values || {})
@@ -169,8 +171,8 @@ const SectorDashboard = ({ companies, parameters, onCompaniesChange }) => {
         };
       })
       .sort((a, b) => {
-        if (a.name === UNCLASSIFIED) return 1;
-        if (b.name === UNCLASSIFIED) return -1;
+        if (a.name === OTHER) return 1;
+        if (b.name === OTHER) return -1;
         return (b.avgPct ?? -1e9) - (a.avgPct ?? -1e9);
       });
   }, [trades, snapshots, companies, companyById, watchlist, live, parameters]);
@@ -180,7 +182,7 @@ const SectorDashboard = ({ companies, parameters, onCompaniesChange }) => {
     return <div className="stk-card text-muted">No stocks yet — add some in Company Analysis.</div>;
   }
 
-  const ranked = sectors.filter(s => s.name !== UNCLASSIFIED && s.avgPct != null);
+  const ranked = sectors.filter(s => s.name !== OTHER && s.avgPct != null);
   const maxAbs = Math.max(1, ...ranked.map(s => Math.abs(s.avgPct)));
   const totalStocks = sectors.reduce((a, s) => a + s.stocks.length, 0);
   const paramName = k => parameters.find(p => p.key === k)?.name || k;
@@ -192,7 +194,7 @@ const SectorDashboard = ({ companies, parameters, onCompaniesChange }) => {
         <div className="sec-kpis">
           <div className="sec-kpi">
             <span>Sectors</span>
-            <strong>{sectors.filter(s => s.name !== UNCLASSIFIED).length}</strong>
+            <strong>{sectors.filter(s => s.name !== OTHER).length}</strong>
           </div>
           <div className="sec-kpi">
             <span>Stocks</span>
@@ -373,9 +375,9 @@ const SectorDashboard = ({ companies, parameters, onCompaniesChange }) => {
         })}
       </div>
       <p className="stk-note mb-0">
-        Sectors come from Yahoo Finance. “Fundamentals” is the average Company Analysis
-        recommendation of the sector&apos;s stocks — rule-based on your Parameters, not investment
-        advice.
+        Sectors come from Company Analysis and the Trade Journal (Yahoo Finance when not set);
+        unsure ones are in Other. “Fundamentals” is the average Company Analysis recommendation of
+        the sector&apos;s stocks — rule-based on your Parameters, not investment advice.
       </p>
     </div>
   );

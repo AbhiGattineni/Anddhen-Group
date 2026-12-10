@@ -71,6 +71,7 @@ export function buildRows({ trades, companies, watchlist, live }) {
       name: st.name || company?.name || '',
       market: marketLabel(st.market),
       source: company ? 'Trade Journal + Company Analysis' : 'Trade Journal',
+      tradeSector: its.map(t => t.sector).find(x => x && x !== 'Other') || null,
       start,
       quote: priceForTrade(live, st) || priceForCompany(live, company),
     });

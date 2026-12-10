@@ -107,6 +107,12 @@ async function list() {
 async function lookup(queries) {
   for (const q of queries) {
     console.log(`\n### ${q}`);
+    // A symbol like MATANGI.NS: also check its price chart directly, since
+    // Yahoo search can miss small listings that still have prices.
+    if (/^[A-Z0-9&-]+\.(NS|BO)$/i.test(q.trim())) {
+      const c = await chart(q.trim().toUpperCase());
+      console.log(`  direct chart: ${c ? `${c.price.toFixed(2)} on ${c.at}` : 'no price data'}`);
+    }
     const hits = await search(q);
     if (!hits.length) console.log('  (no results)');
     for (const h of hits.slice(0, 6)) {

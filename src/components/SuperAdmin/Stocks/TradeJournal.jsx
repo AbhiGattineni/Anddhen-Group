@@ -31,6 +31,7 @@ import { searchSymbols } from 'src/services/stocks/symbolSearch';
 import { useLivePrices, priceForTrade } from 'src/services/stocks/livePrices';
 import LtpBar from './LtpBar';
 import BulkTrades from './BulkTrades';
+import { SECTORS, sectorOf } from 'src/services/stocks/sectors';
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -227,6 +228,7 @@ const EMPTY = {
   tradeDate: '',
   description: '',
   sourceUrl: '',
+  sector: 'Other',
   picked: false,
 };
 
@@ -251,6 +253,7 @@ function TradeForm({ show, trade, onClose, onSave }) {
             tradeDate: trade.tradeDate,
             description: trade.description || '',
             sourceUrl: trade.sourceUrl || '',
+            sector: sectorOf(trade.sector),
             picked: true, // an existing trade's stock was already chosen
           }
         : { ...EMPTY, tradeDate: today(), picked: false }
@@ -429,6 +432,17 @@ function TradeForm({ show, trade, onClose, onSave }) {
                 maxLength={4000}
                 placeholder="Thesis, key points, target, risks…"
               />
+            </Col>
+            <Col xs={12} md={6}>
+              <Form.Label className="fw-semibold">Sector</Form.Label>
+              <Form.Select aria-label="Sector" value={sectorOf(f.sector)} onChange={set('sector')}>
+                {SECTORS.map(x => (
+                  <option key={x} value={x}>
+                    {x}
+                  </option>
+                ))}
+              </Form.Select>
+              <Form.Text muted>Not sure? Leave it as Other.</Form.Text>
             </Col>
             <Col xs={12}>
               <Form.Label className="fw-semibold">
@@ -1176,7 +1190,10 @@ export default function TradeJournal() {
                     {t.ticker}
                   </button>
                   {t.companyName && <span className="text-muted ms-2">{t.companyName}</span>}
-                  <div className="small text-muted">{marketLabel(t.market)}</div>
+                  <div className="small text-muted">
+                    {marketLabel(t.market)}
+                    <span className="tj-sector">{sectorOf(t.sector)}</span>
+                  </div>
                 </div>
                 <Votes
                   up={t.up}

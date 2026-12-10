@@ -315,7 +315,7 @@ service cloud.firestore {
     function validTrade(d) {
       return d.keys().hasOnly(['aliasId', 'alias', 'ticker', 'companyName', 'market', 'currency',
                                'side', 'price', 'quantity', 'tradeDate', 'description',
-                               'sourceUrl', 'up', 'down', 'createdAt', 'updatedAt'])
+                               'sourceUrl', 'sector', 'up', 'down', 'createdAt', 'updatedAt'])
         && d.ticker is string && d.ticker.size() > 0 && d.ticker.size() <= 20
         && d.companyName is string && d.companyName.size() <= 100
         && d.market is string && d.market.size() <= 10
@@ -325,6 +325,7 @@ service cloud.firestore {
         && d.quantity is number && d.quantity > 0
         && d.tradeDate is string && d.tradeDate.size() == 10
         && d.description is string && d.description.size() <= 4000
+        && (!('sector' in d) || (d.sector is string && d.sector.size() <= 40))
         // Optional source link: empty, or a plain http(s) URL (never javascript: etc.).
         && (!('sourceUrl' in d)
             || (d.sourceUrl is string && d.sourceUrl.size() <= 500
@@ -404,6 +405,19 @@ service cloud.firestore {
         allow delete: if signedIn() && (ownsTrade(tradeId) || isAdminish());
       }
     }
+    // Company Analysis logs: any signed-in user, under their own alias.
+    match /companyLogs/{logId} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['companyId', 'text', 'aliasId', 'alias', 'createdAt'])
+        && request.resource.data.companyId is string && request.resource.data.companyId.size() > 0
+        && request.resource.data.text is string
+        && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 2000
+        && request.resource.data.aliasId == myTradeAlias().aliasId
+        && request.resource.data.alias == myTradeAlias().alias;
+      allow delete: if signedIn()
+        && (resource.data.aliasId == myTradeAlias().aliasId || isAdminish());
+    }
     match /tradeVotes/{voteId} {
       // Own votes only. A not-yet-cast vote reads as missing (resource == null).
       allow read: if signedIn() && (resource == null || resource.data.uid == request.auth.uid);
@@ -436,13 +450,13 @@ service cloud.firestore {
       allow read: if !(col in ['Status_updates', 'timesheetEntries', 'jiraTickets', 'jiraMeta', 'financeAnalyses',
                                'financePrefs', 'tradeAliases', 'tradeAliasOwners', 'tradeOwners',
                                'trades', 'tradeVotes', 'tradeFollows', 'stockPrices',
-                               'stockWatchlist'])
+                               'stockWatchlist', 'companyLogs'])
         && signedIn();
       allow create, update, delete: if !(col in ['User', 'Status_updates', 'timesheetEntries', 'jiraTickets', 'jiraMeta',
                                                   'financeAnalyses', 'financePrefs',
                                                   'tradeAliases', 'tradeAliasOwners', 'tradeOwners',
                                                   'trades', 'tradeVotes', 'tradeFollows',
-                                                  'stockPrices', 'stockWatchlist'])
+                                                  'stockPrices', 'stockWatchlist', 'companyLogs'])
         && (adminWritable(col) ? isAdminish() : signedIn());
     }
   }
