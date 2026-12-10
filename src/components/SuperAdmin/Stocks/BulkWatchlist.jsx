@@ -119,7 +119,7 @@ export default function BulkWatchlist({ user, companies, watchlist, onCompaniesC
   };
 
   return (
-    <div className="mb-3 p-3 bg-light rounded">
+    <div className="ca-panel">
       <div className="d-flex justify-content-between align-items-center mb-2">
         <strong>Bulk add to watchlist</strong>
         <button type="button" className="btn btn-sm btn-link" onClick={onClose}>

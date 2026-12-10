@@ -22,6 +22,8 @@ import {
   deleteDoc,
   writeBatch,
   serverTimestamp,
+  query,
+  where,
 } from 'firebase/firestore';
 import { db } from '../connector/firebase';
 
@@ -163,6 +165,12 @@ export async function getSnapshot(companyId, quarter) {
 export async function listSnapshots() {
   const snap = await getDocs(collection(db, SNAPSHOTS));
   return snap.docs.map(withId);
+}
+
+/** All saved quarters for one company, newest first. */
+export async function listCompanySnapshots(companyId) {
+  const snap = await getDocs(query(collection(db, SNAPSHOTS), where('companyId', '==', companyId)));
+  return snap.docs.map(withId).sort((a, b) => String(b.quarter).localeCompare(String(a.quarter)));
 }
 
 export async function saveSnapshot(snapshot) {

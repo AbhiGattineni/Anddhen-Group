@@ -21,7 +21,7 @@ export default function LtpBar({ live, canRefresh, onLogin }) {
       )}
       <button
         type="button"
-        className="btn btn-sm btn-outline-primary"
+        className="btn btn-sm stk-btn-ghost"
         disabled={live.loading}
         onClick={canRefresh ? live.refresh : onLogin}
         title={canRefresh ? 'Fetch the latest prices now' : 'Log in to refresh prices'}
