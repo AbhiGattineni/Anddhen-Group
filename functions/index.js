@@ -6,7 +6,7 @@
  *   getDefaultWords()                    -> object   (config doc in Firestore)
  *   setDefaultWords({ data })            -> { ok }   (admin-only)
  *   searchSymbols({ query })             -> { results }        (Yahoo Finance, NO key)
- *   stockMetrics({ ticker, parameters }) -> { values, sector } (Yahoo Finance, NO key)
+ *   stockMetrics({ ticker, parameters }) -> { values, history, sector } (Yahoo Finance, NO key)
  *   websiteAnalytics({ project, days | startDate+endDate, filters, limit })
  *                                        -> { totals, previous, daily, previousDaily, breakdowns }
  *                                           (GA4 Data API, caller must hold the project)
@@ -119,21 +119,94 @@ exports.stockMetrics = onCall(async request => {
       'A ticker is required to fetch from Yahoo (pick a company from search, or enter values manually).'
     );
   }
-  const y = await fetchFromYahoo(ticker, parameters);
-  if (!y) {
+  const [y, history] = await Promise.all([
+    fetchFromYahoo(ticker, parameters),
+    fetchQuarterHistory(ticker, parameters),
+  ]);
+  // Fill the newest reported quarter's gaps (P/E, ROE, …) from the summary.
+  if (y && history.length) {
+    const latest = history[0].values;
+    parameters.forEach(p => {
+      if (latest[p.key].value == null && y.values[p.key]?.value != null) {
+        latest[p.key] = { ...y.values[p.key] };
+      }
+    });
+  }
+  if (!y && !history.length) {
     return {
       values: emptyValues(parameters),
+      history: [],
       source: 'yahoo',
       note: `No data found for "${ticker}" on Yahoo — enter values manually.`,
     };
   }
   return {
-    values: y.values,
+    values: y ? y.values : history[0].values,
+    history,
     source: 'yahoo',
-    sector: y.sector,
-    note: 'Yahoo Finance — latest available quarter. Verify before relying on it.',
+    sector: y ? y.sector : null,
+    note: 'Yahoo Finance — reported quarters. Verify before relying on it.',
   };
 });
+
+/** "2026-Q3" for the calendar quarter a period-end date falls in. */
+function quarterLabel(d) {
+  return `${d.getUTCFullYear()}-Q${Math.floor(d.getUTCMonth() / 3) + 1}`;
+}
+
+/**
+ * Up to the last 6 reported quarters from Yahoo's fundamentals time series,
+ * newest first: [{ quarter, periodEnd, values: { [key]: { value, sign } } }].
+ */
+async function fetchQuarterHistory(ticker, parameters) {
+  let rows;
+  try {
+    const period1 = new Date(Date.now() - 2.5 * 365 * 24 * 3600 * 1000);
+    rows = await yfRetry(() =>
+      yahooFinance.fundamentalsTimeSeries(
+        ticker,
+        { period1, type: 'quarterly', module: 'all' },
+        YF_OPTS
+      )
+    );
+  } catch (e) {
+    console.error('stockMetrics time series error:', e && (e.stack || e.message || e));
+    return [];
+  }
+  const byQuarter = new Map();
+  (rows || []).forEach(r => {
+    const raw = r.date instanceof Date ? r.date : new Date(Number(r.date) * 1000);
+    if (Number.isNaN(raw.getTime())) return;
+    const q = quarterLabel(raw);
+    byQuarter.set(q, { ...(byQuarter.get(q) || {}), ...r, periodEnd: raw.toISOString() });
+  });
+  const round = v => (v == null || !Number.isFinite(v) ? null : Math.round(v * 100) / 100);
+  return [...byQuarter.entries()]
+    .sort((a, b) => b[0].localeCompare(a[0]))
+    .slice(0, 6)
+    .map(([quarter, r]) => {
+      const income = r.netIncome ?? r.netIncomeCommonStockholders;
+      const revenue = r.totalRevenue ?? r.operatingRevenue;
+      const equity = r.stockholdersEquity;
+      const raw = {
+        revenue: revenue != null ? revenue / CR : null,
+        netProfit: income != null ? income / CR : null,
+        debt: r.totalDebt != null ? r.totalDebt / CR : null,
+        totalAssets: r.totalAssets != null ? r.totalAssets / CR : null,
+        // Annualised from the quarter so it compares with yearly ROE levels.
+        roe: income != null && equity ? ((income * 4) / equity) * 100 : null,
+        eps: r.dilutedEPS ?? r.basicEPS ?? null,
+        peRatio: null, // price-based; only known for the latest quarter
+        debtToEquity: r.totalDebt != null && equity ? r.totalDebt / equity : null,
+      };
+      const values = {};
+      parameters.forEach(p => {
+        values[p.key] = { value: round(raw[p.key]), sign: '' };
+      });
+      return { quarter, periodEnd: r.periodEnd, values };
+    })
+    .filter(h => Object.values(h.values).some(v => v.value != null));
+}
 
 function emptyValues(parameters) {
   const values = {};
