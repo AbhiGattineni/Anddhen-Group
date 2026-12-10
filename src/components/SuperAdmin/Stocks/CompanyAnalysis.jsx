@@ -219,7 +219,8 @@ const CompanyAnalysis = ({ parameters, companies, onCompaniesChange }) => {
             type: toSave.length ? 'info' : 'warning',
             text: toSave.length
               ? `Loaded ${toSave.length} reported quarter${toSave.length > 1 ? 's' : ''} from Yahoo Finance.`
-              : `Yahoo Finance has no quarterly results for ${target.ticker} — enter values by hand and save.`,
+              : res.note ||
+                `Yahoo Finance has no results for ${target.ticker} yet — enter values by hand and save.`,
           });
         }
         return toSave.length;

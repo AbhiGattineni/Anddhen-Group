@@ -16,8 +16,8 @@ const LINKS = [
 ];
 
 /**
- * Site header, styled to match the subsidiary pages: frosted light surface,
- * the blue → cyan → indigo accent, and a Subsidiaries menu of icon tiles.
+ * Site header: navy with gold accents, matching the footer, and a
+ * Subsidiaries menu of icon tiles.
  */
 function Navbar() {
   const [menuOpen, setMenuOpen] = useState(false); // mobile panel
@@ -99,13 +99,13 @@ function Navbar() {
           <i className="bi bi-grid-1x2 me-1"></i>Dashboard
         </NavLink>
       )}
-      <button type="button" onClick={handleLogout} className="ag-btn ag-btn-ghost">
+      <button type="button" onClick={handleLogout} className="ag-btn ag-btn-ghost-dark">
         <i className="bi bi-box-arrow-right"></i>
         Logout
       </button>
     </>
   ) : (
-    <Link to="/login" className="ag-btn ag-btn-primary">
+    <Link to="/login" className="ag-btn ag-btn-gold">
       Login
       <i className="bi bi-arrow-right"></i>
     </Link>
@@ -114,7 +114,7 @@ function Navbar() {
   return (
     <header className={`ag-header${scrolled ? ' is-scrolled' : ''}`}>
       <nav className="ag-nav container" aria-label="Main">
-        <Link to="/" className="ag-brand" aria-label="Anddhen Group home">
+        <Link to="/" className="ag-brand ag-brand-light" aria-label="Anddhen Group home">
           <span className="ag-brand-mark" aria-hidden="true">
             A
           </span>

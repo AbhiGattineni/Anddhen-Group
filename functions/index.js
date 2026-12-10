@@ -119,10 +119,40 @@ exports.stockMetrics = onCall(async request => {
       'A ticker is required to fetch from Yahoo (pick a company from search, or enter values manually).'
     );
   }
-  const [y, history] = await Promise.all([
+  const hasAny = r => r && Object.values(r.values || {}).some(v => v && v.value != null);
+  let [y, history] = await Promise.all([
     fetchFromYahoo(ticker, parameters),
     fetchQuarterHistory(ticker, parameters),
   ]);
+  // Nothing on NSE (common for recent listings): try the BSE listing.
+  if (!hasAny(y) && !history.length && /\.NS$/i.test(ticker)) {
+    const bse = ticker.replace(/\.NS$/i, '.BO');
+    [y, history] = await Promise.all([
+      fetchFromYahoo(bse, parameters),
+      fetchQuarterHistory(bse, parameters),
+    ]);
+  }
+  // Still gaps: price-based ratios from the live quote, which new listings have.
+  if (!history.length) {
+    try {
+      const q = await yfRetry(() => yahooFinance.quote(ticker, {}, YF_OPTS));
+      const fromQuote = {
+        peRatio: num(q && q.trailingPE),
+        eps: num(q && q.epsTrailingTwelveMonths),
+      };
+      if (Object.values(fromQuote).some(v => v != null)) {
+        y = y || { values: emptyValues(parameters), sector: null };
+        parameters.forEach(p => {
+          const v = fromQuote[p.key];
+          if (v != null && y.values[p.key]?.value == null) {
+            y.values[p.key] = { value: Math.round(v * 100) / 100, sign: '' };
+          }
+        });
+      }
+    } catch (e) {
+      console.warn('stockMetrics quote fallback', ticker, e && e.message);
+    }
+  }
   // Fill the newest reported quarter's gaps (P/E, ROE, …) from the summary.
   if (y && history.length) {
     const latest = history[0].values;
@@ -132,12 +162,12 @@ exports.stockMetrics = onCall(async request => {
       }
     });
   }
-  if (!y && !history.length) {
+  if (!hasAny(y) && !history.length) {
     return {
       values: emptyValues(parameters),
       history: [],
       source: 'yahoo',
-      note: `No data found for "${ticker}" on Yahoo — enter values manually.`,
+      note: `Yahoo Finance has no results for ${ticker} yet (common for recent listings) — enter the figures from the company's results by hand.`,
     };
   }
   return {
