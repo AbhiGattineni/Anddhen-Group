@@ -828,7 +828,7 @@ TickerSummary.propTypes = {
 
 /**
  * Shared trade journal. Used on the Stocks dashboard card and on the public
- * /ati/trade-journal page: guests can browse everything (aliases only);
+ * /ati/stocks page: guests can browse everything (aliases only);
  * posting, timeline notes, voting and following need a login.
  */
 export default function TradeJournal() {
@@ -849,6 +849,7 @@ export default function TradeJournal() {
   const [tickerQ, setTickerQ] = useState('');
   const [side, setSide] = useState('');
   const [market, setMarket] = useState('');
+  const [sectorF, setSectorF] = useState('');
   const [sort, setSort] = useState('new');
   const [aliasFilter, setAliasFilter] = useState(null); // { aliasId, alias }
   const [form, setForm] = useState({ show: false, trade: null });
@@ -953,6 +954,7 @@ export default function TradeJournal() {
         if (aliasFilter && t.aliasId !== aliasFilter.aliasId) return false;
         if (side && t.side !== side) return false;
         if (market && t.market !== market) return false;
+        if (sectorF && sectorOf(t.sector) !== sectorF) return false;
         if (
           q &&
           !t.ticker.toLowerCase().includes(q) &&
@@ -967,10 +969,19 @@ export default function TradeJournal() {
           : (b.createdAt?.seconds || Infinity) - (a.createdAt?.seconds || Infinity)
       );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [trades, scope, follows, aliasFilter, side, market, tickerQ, sort, me]);
+  }, [trades, scope, follows, aliasFilter, side, market, sectorF, tickerQ, sort, me]);
 
   // Back to page 1 whenever the filters change.
-  useEffect(() => setPage(1), [scope, aliasFilter, side, market, tickerQ, sort, pageSize]);
+  useEffect(() => setPage(1), [scope, aliasFilter, side, market, sectorF, tickerQ, sort, pageSize]);
+  const filtersOn = !!(side || market || sectorF || tickerQ || aliasFilter || scope !== 'all');
+  const clearFilters = () => {
+    setSide('');
+    setMarket('');
+    setSectorF('');
+    setTickerQ('');
+    setAliasFilter(null);
+    setScope('all');
+  };
   const pages = Math.max(1, Math.ceil(shown.length / pageSize));
   const curPage = Math.min(page, pages);
   const pageItems = shown.slice((curPage - 1) * pageSize, curPage * pageSize);
@@ -1118,6 +1129,20 @@ export default function TradeJournal() {
           </Form.Select>
           <Form.Select
             size="sm"
+            value={sectorF}
+            onChange={e => setSectorF(e.target.value)}
+            style={{ maxWidth: 220 }}
+            aria-label="Sector"
+          >
+            <option value="">All sectors</option>
+            {SECTORS.map(x => (
+              <option key={x} value={x}>
+                {x}
+              </option>
+            ))}
+          </Form.Select>
+          <Form.Select
+            size="sm"
             value={sort}
             onChange={e => setSort(e.target.value)}
             style={{ maxWidth: 140 }}
@@ -1125,6 +1150,16 @@ export default function TradeJournal() {
             <option value="new">Newest</option>
             <option value="top">Top voted</option>
           </Form.Select>
+          {filtersOn && (
+            <button
+              type="button"
+              className="btn btn-sm btn-link text-nowrap"
+              onClick={clearFilters}
+            >
+              <i className="bi bi-x-circle me-1" />
+              Clear
+            </button>
+          )}
         </div>
 
         <LtpBar live={live} canRefresh={!!user} onLogin={askLogin} />

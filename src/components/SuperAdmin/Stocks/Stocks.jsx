@@ -1,4 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
+import PropTypes from 'prop-types';
+import { useRole } from 'src/services/roles/RoleContext';
 import { ensureDefaultParameters, listParameters, listCompanies } from 'src/services/stocks/stocks';
 import CompanyAnalysis from './CompanyAnalysis';
 import ParameterManager from './ParameterManager';
@@ -14,7 +16,16 @@ const TABS = [
   { id: 'params', label: 'Parameters', icon: 'bi-sliders' },
 ];
 
-const Stocks = () => {
+/**
+ * Stocks: Trade Journal, Performance and Sectors, with Company Analysis as a
+ * pop-up. Used in the dashboard and on the public /ati/stocks page; anyone can
+ * read, signed-in users post trades and logs, and only admins edit companies,
+ * sectors and Parameters.
+ */
+const Stocks = ({ isPublic = false }) => {
+  const role = useRole();
+  const canEdit = !!role && !role.loading && role.isAtLeast('admin');
+  const tabs = TABS.filter(t => t.id !== 'params' || canEdit);
   const [tab, setTab] = useState('journal');
   // Company Analysis opens as a pop-up from a Performance or Sectors row.
   const [companyTarget, setCompanyTarget] = useState(null);
@@ -35,21 +46,18 @@ const Stocks = () => {
       setLoading(true);
       setError(null);
       try {
-        await ensureDefaultParameters();
+        if (canEdit) await ensureDefaultParameters();
         await Promise.all([refreshParameters(), refreshCompanies()]);
       } catch (e) {
-        setError(
-          'Could not load stock data from Firestore. Make sure you are signed in as an admin and Firestore is enabled. ' +
-            (e.message || '')
-        );
+        setError(`Could not load stock data right now. ${e.message || ''}`);
       } finally {
         setLoading(false);
       }
     })();
-  }, [refreshParameters, refreshCompanies]);
+  }, [refreshParameters, refreshCompanies, canEdit]);
 
   return (
-    <div className="stk-wrap container-fluid px-3 px-md-4">
+    <div className={`stk-wrap ${isPublic ? 'stk-public' : 'container-fluid px-3 px-md-4'}`}>
       <header className="stk-header">
         <span className="stk-header-icon">
           <i className="bi bi-bar-chart-line" />
@@ -57,7 +65,9 @@ const Stocks = () => {
         <div className="flex-grow-1">
           <h1 className="stk-title">Stocks</h1>
           <p className="stk-subtitle">
-            Log trades, track live prices and score companies on your own parameters.
+            {isPublic
+              ? 'Real trades and the reasoning behind them, live prices, performance and sector views. Traders appear only by alias.'
+              : 'Log trades, track live prices and score companies on your own parameters.'}
           </p>
         </div>
         {!loading && (
@@ -65,15 +75,17 @@ const Stocks = () => {
             <span className="stk-kpi">
               <strong>{companies.length}</strong> companies
             </span>
-            <span className="stk-kpi">
-              <strong>{parameters.length}</strong> parameters
-            </span>
+            {canEdit && (
+              <span className="stk-kpi">
+                <strong>{parameters.length}</strong> parameters
+              </span>
+            )}
           </div>
         )}
       </header>
 
       <nav className="stk-tabs" role="tablist">
-        {TABS.map(t => (
+        {tabs.map(t => (
           <button
             key={t.id}
             type="button"
@@ -99,7 +111,11 @@ const Stocks = () => {
       ) : (
         <>
           {tab === 'performance' && (
-            <PerformanceTable companies={companies} onOpenCompany={setCompanyTarget} />
+            <PerformanceTable
+              companies={companies}
+              onOpenCompany={setCompanyTarget}
+              canEdit={canEdit}
+            />
           )}
           {tab === 'sectors' && (
             <SectorDashboard
@@ -107,9 +123,10 @@ const Stocks = () => {
               parameters={parameters}
               onCompaniesChange={refreshCompanies}
               onOpenCompany={setCompanyTarget}
+              canEdit={canEdit}
             />
           )}
-          {tab === 'params' && (
+          {tab === 'params' && canEdit && (
             <ParameterManager parameters={parameters} onChange={refreshParameters} />
           )}
         </>
@@ -119,9 +136,14 @@ const Stocks = () => {
         onHide={() => setCompanyTarget(null)}
         companies={companies}
         onCompaniesChange={refreshCompanies}
+        canEdit={canEdit}
       />
     </div>
   );
+};
+
+Stocks.propTypes = {
+  isPublic: PropTypes.bool,
 };
 
 export default Stocks;

@@ -56,7 +56,7 @@ SectorSelect.propTypes = {
  * notes and logs in one timeline. `target` is { companyId }, { journalKey }
  * (a Trade Journal stock that isn't a tracked company yet) or { add: true }.
  */
-const CompanyAnalysis = ({ target, onHide, companies, onCompaniesChange }) => {
+const CompanyAnalysis = ({ target, onHide, companies, onCompaniesChange, canEdit }) => {
   const { user } = useAuth();
   const live = useLivePrices();
   const [companyId, setCompanyId] = useState('');
@@ -272,10 +272,16 @@ const CompanyAnalysis = ({ target, onHide, companies, onCompaniesChange }) => {
             <label className="stk-label" htmlFor="ca-sector">
               Sector
             </label>
-            <SectorSelect id="ca-sector" value={company.sector} onChange={changeSector} />
+            {canEdit ? (
+              <SectorSelect id="ca-sector" value={company.sector} onChange={changeSector} />
+            ) : (
+              <div id="ca-sector" className="fw-semibold">
+                {sectorOf(company.sector)}
+              </div>
+            )}
           </div>
         )}
-        {showAdd && (
+        {canEdit && showAdd && (
           <div className="ca-panel">
             <div className="position-relative mb-2">
               <label className="form-label small">Search company or ticker (India &amp; US)</label>
@@ -404,7 +410,7 @@ const CompanyAnalysis = ({ target, onHide, companies, onCompaniesChange }) => {
             )}
           </div>
         )}
-        {journalStock && !company && (
+        {canEdit && journalStock && !company && (
           <div className="ca-panel d-flex flex-wrap gap-2 align-items-center justify-content-between">
             <span className="small text-muted">
               Only in the Trade Journal so far. Track it as a company to set its sector and add
@@ -479,6 +485,7 @@ CompanyAnalysis.propTypes = {
     add: PropTypes.bool,
   }),
   onHide: PropTypes.func.isRequired,
+  canEdit: PropTypes.bool,
   companies: PropTypes.array.isRequired,
   onCompaniesChange: PropTypes.func.isRequired,
 };

@@ -5,6 +5,7 @@ import { subscribeWatchlist } from 'src/services/stocks/watchlist';
 import { useLivePrices, priceForTrade, priceForCompany } from 'src/services/stocks/livePrices';
 import { buildJournalStocks, journalSymbol, companyMatchesStock } from './JournalStocks';
 import LtpBar from './LtpBar';
+import { OTHER, SECTORS, sectorOf } from 'src/services/stocks/sectors';
 
 /**
  * Performance: one row per stock on the Stocks card (Trade Journal stocks and
@@ -71,7 +72,12 @@ export function buildRows({ trades, companies, watchlist, live }) {
       name: st.name || company?.name || '',
       market: marketLabel(st.market),
       source: company ? 'Trade Journal + Company Analysis' : 'Trade Journal',
-      tradeSector: its.map(t => t.sector).find(x => x && x !== 'Other') || null,
+      tradeSector: its.map(t => t.sector).find(x => x && x !== OTHER) || null,
+      // A company's own sector wins; else the trades' sector; else Other.
+      sector:
+        company && sectorOf(company.sector) !== OTHER
+          ? company.sector
+          : sectorOf(its.map(t => t.sector).find(x => x && x !== OTHER)),
       start,
       quote: priceForTrade(live, st) || priceForCompany(live, company),
     });
@@ -88,6 +94,7 @@ export function buildRows({ trades, companies, watchlist, live }) {
         ticker: String(c.ticker || '').toUpperCase() || '—',
         name: c.name || '',
         market: c.exchange || '',
+        sector: sectorOf(c.sector),
         source: w ? 'Watchlist' : 'Company Analysis',
         start: w
           ? {
@@ -123,6 +130,7 @@ export const openTarget = r => (r.companyId ? { companyId: r.companyId } : { jou
 
 const COLUMNS = [
   { key: 'ticker', label: 'Stock' },
+  { key: 'sector', label: 'Sector' },
   { key: 'source', label: 'Source' },
   { key: 'added', label: 'Date added' },
   { key: 'start', label: 'Start price', num: true },
@@ -139,6 +147,7 @@ const sortValue = (r, key) => {
     case 'start':
       return r.start?.price ?? null;
     case 'ticker':
+    case 'sector':
     case 'source':
       return String(r[key] || '').toLowerCase();
     default:
@@ -158,6 +167,7 @@ function downloadCsv(rows) {
     'Ticker',
     'Company',
     'Market',
+    'Sector',
     'Source',
     'First log entry',
     'Date added',
@@ -175,6 +185,7 @@ function downloadCsv(rows) {
       r.ticker,
       r.name,
       r.market,
+      r.sector,
       r.source,
       r.start?.how || '',
       isoDate(r.start?.at),
@@ -203,11 +214,15 @@ function downloadCsv(rows) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export default function PerformanceTable({ companies, onOpenCompany }) {
+export default function PerformanceTable({ companies, onOpenCompany, canEdit }) {
   const live = useLivePrices();
   const [trades, setTrades] = useState(null);
   const [watchlist, setWatchlist] = useState({});
   const [q, setQ] = useState('');
+  const [sectorF, setSectorF] = useState('');
+  const [sourceF, setSourceF] = useState('');
+  const [resultF, setResultF] = useState('');
+  const [marketF, setMarketF] = useState('');
   const [sort, setSort] = useState({ key: 'pct', dir: 'desc' });
 
   useEffect(() => subscribeTrades(setTrades, () => setTrades([])), []);
@@ -220,11 +235,24 @@ export default function PerformanceTable({ companies, onOpenCompany }) {
 
   const shown = useMemo(() => {
     const needle = q.trim().toLowerCase();
-    const list = needle
-      ? rows.filter(
-          r => r.ticker.toLowerCase().includes(needle) || r.name.toLowerCase().includes(needle)
-        )
-      : rows;
+    const list = rows.filter(r => {
+      if (
+        needle &&
+        !r.ticker.toLowerCase().includes(needle) &&
+        !r.name.toLowerCase().includes(needle)
+      )
+        return false;
+      if (sectorF && r.sector !== sectorF) return false;
+      if (marketF && r.market !== marketF) return false;
+      if (sourceF === 'journal' && !r.source.startsWith('Trade Journal')) return false;
+      if (sourceF === 'watchlist' && r.source !== 'Watchlist') return false;
+      if (sourceF === 'company' && r.source !== 'Company Analysis') return false;
+      if (resultF === 'up' && !(r.change > 0)) return false;
+      if (resultF === 'down' && !(r.change < 0)) return false;
+      if (resultF === 'flat' && r.change !== 0) return false;
+      if (resultF === 'noprice' && r.ltp != null) return false;
+      return true;
+    });
     const dir = sort.dir === 'asc' ? 1 : -1;
     return [...list].sort((a, b) => {
       const va = sortValue(a, sort.key);
@@ -234,10 +262,22 @@ export default function PerformanceTable({ companies, onOpenCompany }) {
       if (vb == null) return -1;
       return va < vb ? -dir : va > vb ? dir : 0;
     });
-  }, [rows, q, sort]);
+  }, [rows, q, sort, sectorF, sourceF, resultF, marketF]);
 
-  const gainers = rows.filter(r => r.change > 0).length;
-  const losers = rows.filter(r => r.change < 0).length;
+  const gainers = shown.filter(r => r.change > 0).length;
+  const losers = shown.filter(r => r.change < 0).length;
+  const markets = useMemo(
+    () => [...new Set(rows.map(r => r.market).filter(Boolean))].sort(),
+    [rows]
+  );
+  const filtersOn = !!(q || sectorF || sourceF || resultF || marketF);
+  const clearFilters = () => {
+    setQ('');
+    setSectorF('');
+    setSourceF('');
+    setResultF('');
+    setMarketF('');
+  };
   const toggleSort = key =>
     setSort(s => ({ key, dir: s.key === key && s.dir === 'desc' ? 'asc' : 'desc' }));
   const cls = n => (n > 0 ? 'up' : n < 0 ? 'down' : '');
@@ -249,26 +289,23 @@ export default function PerformanceTable({ companies, onOpenCompany }) {
 
       <div className="pf-head">
         <div>
-          <strong>{rows.length}</strong> stocks
+          <strong>{shown.length}</strong>
+          {shown.length !== rows.length ? ` of ${rows.length}` : ''} stocks
           <span className="ltp-pnl up ms-3">{gainers} up</span>
           <span className="ltp-pnl down ms-2">{losers} down</span>
         </div>
         <div className="d-flex gap-2">
-          <button
-            type="button"
-            className="btn btn-sm stk-btn-ghost text-nowrap"
-            onClick={() => onOpenCompany({ add: true })}
-          >
-            <i className="bi bi-plus-lg me-1" />
-            Add company
-          </button>
-          <input
-            className="form-control form-control-sm"
-            placeholder="Filter stocks"
-            value={q}
-            onChange={e => setQ(e.target.value)}
-            style={{ maxWidth: 200 }}
-          />
+          {canEdit && (
+            <button
+              type="button"
+              className="btn btn-sm stk-btn-ghost text-nowrap"
+              onClick={() => onOpenCompany({ add: true })}
+            >
+              <i className="bi bi-plus-lg me-1" />
+              Add company
+            </button>
+          )}
+
           <button
             type="button"
             className="btn btn-sm btn-outline-success text-nowrap"
@@ -282,10 +319,81 @@ export default function PerformanceTable({ companies, onOpenCompany }) {
         </div>
       </div>
 
+      <div className="stk-filters">
+        <div className="tj-search">
+          <i className="bi bi-search" />
+          <input
+            className="form-control form-control-sm"
+            placeholder="Ticker or company"
+            value={q}
+            onChange={e => setQ(e.target.value)}
+          />
+        </div>
+        <select
+          className="form-select form-select-sm"
+          value={sectorF}
+          onChange={e => setSectorF(e.target.value)}
+          aria-label="Sector"
+        >
+          <option value="">All sectors</option>
+          {SECTORS.map(x => (
+            <option key={x} value={x}>
+              {x}
+            </option>
+          ))}
+        </select>
+        <select
+          className="form-select form-select-sm"
+          value={resultF}
+          onChange={e => setResultF(e.target.value)}
+          aria-label="Profit or loss"
+        >
+          <option value="">Gainers &amp; losers</option>
+          <option value="up">Gainers</option>
+          <option value="down">Losers</option>
+          <option value="flat">No change</option>
+          <option value="noprice">No price yet</option>
+        </select>
+        <select
+          className="form-select form-select-sm"
+          value={sourceF}
+          onChange={e => setSourceF(e.target.value)}
+          aria-label="Source"
+        >
+          <option value="">All sources</option>
+          <option value="journal">Trade Journal</option>
+          <option value="watchlist">Watchlist</option>
+          <option value="company">Company only</option>
+        </select>
+        {markets.length > 1 && (
+          <select
+            className="form-select form-select-sm"
+            value={marketF}
+            onChange={e => setMarketF(e.target.value)}
+            aria-label="Market"
+          >
+            <option value="">All markets</option>
+            {markets.map(m => (
+              <option key={m} value={m}>
+                {m}
+              </option>
+            ))}
+          </select>
+        )}
+        {filtersOn && (
+          <button type="button" className="btn btn-sm btn-link text-nowrap" onClick={clearFilters}>
+            <i className="bi bi-x-circle me-1" />
+            Clear
+          </button>
+        )}
+      </div>
+
       {trades === null ? (
         <div className="text-muted py-3">Loading…</div>
       ) : shown.length === 0 ? (
-        <div className="text-muted py-3">No stocks yet.</div>
+        <div className="text-muted py-3">
+          {rows.length ? 'No stocks match these filters.' : 'No stocks yet.'}
+        </div>
       ) : (
         <div className="table-responsive">
           <table className="table table-sm align-middle pf-table">
@@ -336,6 +444,7 @@ export default function PerformanceTable({ companies, onOpenCompany }) {
                       {r.market ? ` · ${r.market}` : ''}
                     </div>
                   </td>
+                  <td className="small text-nowrap">{r.sector}</td>
                   <td className="small">
                     {r.source}
                     {r.start?.how && <div className="text-muted">{r.start.how}</div>}
@@ -370,4 +479,5 @@ export default function PerformanceTable({ companies, onOpenCompany }) {
 PerformanceTable.propTypes = {
   companies: PropTypes.array.isRequired,
   onOpenCompany: PropTypes.func.isRequired,
+  canEdit: PropTypes.bool,
 };
