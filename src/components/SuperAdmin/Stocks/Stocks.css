@@ -1841,3 +1841,76 @@
   margin: 10px 0 0;
   background: var(--s-card);
 }
+
+/* ---- Anddhen rating ---- */
+.rating-badge {
+  display: inline-block;
+  min-width: 2.6em;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 0.82rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.rating-badge.good {
+  color: #15803d;
+  background: #dcfce7;
+}
+.rating-badge.okay {
+  color: #c2410c;
+  background: #ffedd5;
+}
+.rating-badge.bad {
+  color: #b91c1c;
+  background: #fee2e2;
+}
+.rating-badge.lg {
+  font-size: 1.4rem;
+  padding: 4px 14px;
+}
+.rating-badge.lg small {
+  font-size: 0.75rem;
+  font-weight: 600;
+  opacity: 0.75;
+  margin-left: 2px;
+}
+.rating-panel {
+  margin-bottom: 16px;
+}
+.rating-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.rating-table .rt-status {
+  font-weight: 600;
+}
+.rating-table .rt-good .rt-status {
+  color: #15803d;
+}
+.rating-table .rt-okay .rt-status {
+  color: #c2410c;
+}
+.rating-table .rt-bad .rt-status {
+  color: #b91c1c;
+}
+.rating-table .rt-na .rt-status,
+.rating-table .rt-skip .rt-status {
+  color: var(--s-faint);
+  font-weight: 400;
+}
+.rule-edit {
+  display: grid;
+  gap: 4px;
+}
+.rating-table td:first-child {
+  min-width: 240px;
+}
+.rating-table td:nth-child(2) .small {
+  white-space: normal;
+  max-width: 170px;
+  margin-left: auto;
+}

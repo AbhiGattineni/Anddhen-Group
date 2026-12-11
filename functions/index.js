@@ -984,6 +984,225 @@ exports.stockPrices = onCall({ timeoutSeconds: 120 }, async request => {
 });
 
 /* ---------------------------------------------------------------------------
+ * stockRatings — fundamentals behind the "Anddhen rating" for every tracked
+ * stock (the same symbols as stockPrices), from Yahoo (no key).
+ *
+ * Stores growth and ratios only — currency-free — per symbol:
+ *   revenueYoY, netProfitYoY, epsYoY, assetsYoY  (%, TTM vs the year before
+ *     when 8 quarters exist, else the latest quarter vs the same quarter a
+ *     year ago, else the last two financial years)
+ *   debtToProfit (total debt ÷ yearly net profit), roe (%), pe (x), de (x)
+ * The app scores these against the thresholds saved in Parameters, so a
+ * threshold change applies at once. Each symbol is refreshed at most weekly;
+ * one call refreshes up to RATING_BATCH stale symbols (the app calls again
+ * while `pending` > 0). Anyone may call it — the page is public — and the
+ * weekly cache plus a lock bound the Yahoo traffic.
+ * ------------------------------------------------------------------------- */
+const RATINGS_DOC = 'stockRatings/latest';
+const RATING_TTL_MS = 7 * 24 * 3600 * 1000;
+const RATING_RETRY_MS = 24 * 3600 * 1000; // a symbol with no data: try again tomorrow
+const RATING_BATCH = 24;
+const RATING_LOCK_MS = 4 * 60 * 1000;
+const DAY_MS = 24 * 3600 * 1000;
+
+function seriesByDate(rows) {
+  const byDate = new Map();
+  (rows || []).forEach(r => {
+    const d = r.date instanceof Date ? r.date : new Date(Number(r.date) * 1000);
+    if (Number.isNaN(d.getTime())) return;
+    const k = d.toISOString().slice(0, 10);
+    byDate.set(k, { ...(byDate.get(k) || {}), ...r, at: d.getTime(), day: k });
+  });
+  return [...byDate.values()]
+    .sort((a, b) => b.at - a.at)
+    .map(r => ({
+      at: r.at,
+      day: r.day,
+      revenue: num(r.totalRevenue) ?? num(r.operatingRevenue),
+      income: num(r.netIncome) ?? num(r.netIncomeCommonStockholders),
+      eps: num(r.dilutedEPS) ?? num(r.basicEPS),
+      assets: num(r.totalAssets),
+      debt: num(r.totalDebt),
+      equity: num(r.stockholdersEquity),
+    }));
+}
+
+const growth = (cur, prev) =>
+  cur == null || prev == null || prev === 0 ? null : ((cur - prev) / Math.abs(prev)) * 100;
+const yearApart = (a, b) => {
+  const d = (a.at - b.at) / DAY_MS;
+  return d > 330 && d < 400;
+};
+const r2 = v => (v == null || !Number.isFinite(v) ? null : Math.round(v * 100) / 100);
+
+/** Year-on-year growth of a flow (revenue, profit, EPS): TTM, else quarter, else annual. */
+function flowYoY(q, a, key) {
+  const has = (list, n) => list.length >= n && list.slice(0, n).every(x => x[key] != null);
+  if (has(q, 8) && yearApart(q[0], q[4])) {
+    const sum = (from, to) => q.slice(from, to).reduce((s, x) => s + x[key], 0);
+    return { value: r2(growth(sum(0, 4), sum(4, 8))), basis: 'TTM', asOf: q[0].day };
+  }
+  const prev = q[0] && q[0][key] != null && q.find(x => x !== q[0] && yearApart(q[0], x));
+  if (prev && prev[key] != null) {
+    return { value: r2(growth(q[0][key], prev[key])), basis: 'quarter', asOf: q[0].day };
+  }
+  if (has(a, 2)) return { value: r2(growth(a[0][key], a[1][key])), basis: 'year', asOf: a[0].day };
+  return null;
+}
+
+/** Year-on-year growth of a balance-sheet figure (total assets). */
+function stockYoY(q, a, key) {
+  const prev = q[0] && q[0][key] != null && q.find(x => x !== q[0] && yearApart(q[0], x));
+  if (prev && prev[key] != null) {
+    return { value: r2(growth(q[0][key], prev[key])), basis: 'quarter', asOf: q[0].day };
+  }
+  if (a.length >= 2 && a[0][key] != null && a[1][key] != null) {
+    return { value: r2(growth(a[0][key], a[1][key])), basis: 'year', asOf: a[0].day };
+  }
+  return null;
+}
+
+async function fetchRatingMetrics(symbol) {
+  const now = Date.now();
+  const safe = p => p.catch(() => null);
+  const [qRows, aRows, qs] = await Promise.all([
+    safe(
+      yfRetry(() =>
+        yahooFinance.fundamentalsTimeSeries(
+          symbol,
+          { period1: new Date(now - 2.6 * 365 * DAY_MS), type: 'quarterly', module: 'all' },
+          YF_OPTS
+        )
+      )
+    ),
+    safe(
+      yfRetry(() =>
+        yahooFinance.fundamentalsTimeSeries(
+          symbol,
+          { period1: new Date(now - 4.5 * 365 * DAY_MS), type: 'annual', module: 'all' },
+          YF_OPTS
+        )
+      )
+    ),
+    safe(
+      yfRetry(() =>
+        yahooFinance.quoteSummary(
+          symbol,
+          { modules: ['financialData', 'summaryDetail', 'defaultKeyStatistics'] },
+          YF_OPTS
+        )
+      )
+    ),
+  ]);
+  const q = seriesByDate(qRows);
+  const a = seriesByDate(aRows);
+  const fin = (qs && qs.financialData) || {};
+  const sd = (qs && qs.summaryDetail) || {};
+
+  // Yearly net profit: last 4 quarters when they span about a year, else the last year.
+  const ttmIncome =
+    q.length >= 4 &&
+    q.slice(0, 4).every(x => x.income != null) &&
+    (q[0].at - q[3].at) / DAY_MS < 300
+      ? q.slice(0, 4).reduce((s, x) => s + x.income, 0)
+      : a[0] && a[0].income != null
+        ? a[0].income
+        : null;
+  const debt = num(fin.totalDebt) ?? q.find(x => x.debt != null)?.debt ?? a[0]?.debt ?? null;
+  const equity = q.find(x => x.equity != null)?.equity ?? a[0]?.equity ?? null;
+
+  let debtToProfit = null;
+  if (debt != null && ttmIncome != null) {
+    // Loss-making with debt can't pay it back from profit: mark as very high.
+    debtToProfit = ttmIncome > 0 ? r2(debt / ttmIncome) : debt > 0 ? 999 : 0;
+  }
+  const roeFin = num(fin.returnOnEquity);
+  const deFin = num(fin.debtToEquity);
+  const out = {
+    revenueYoY: flowYoY(q, a, 'revenue'),
+    netProfitYoY: flowYoY(q, a, 'income'),
+    epsYoY: flowYoY(q, a, 'eps'),
+    assetsYoY: stockYoY(q, a, 'assets'),
+    debtToProfit: debtToProfit == null ? null : { value: debtToProfit },
+    roe:
+      roeFin != null
+        ? { value: r2(roeFin * 100) }
+        : ttmIncome != null && equity
+          ? { value: r2((ttmIncome / equity) * 100) }
+          : null,
+    pe: num(sd.trailingPE) != null ? { value: r2(num(sd.trailingPE)) } : null,
+    de:
+      deFin != null
+        ? { value: r2(deFin / 100) }
+        : debt != null && equity
+          ? { value: r2(debt / equity) }
+          : null,
+  };
+  Object.keys(out).forEach(k => {
+    if (!out[k] || out[k].value == null) out[k] = null;
+  });
+  const found = Object.values(out).filter(Boolean).length;
+  return found ? { ...out, at: now } : null;
+}
+
+exports.stockRatings = onCall({ timeoutSeconds: 300, memory: '512MiB' }, async () => {
+  const ref = db.doc(RATINGS_DOC);
+  const now = Date.now();
+  const prices = await db.doc(PRICES_DOC).get();
+  const p = prices.exists ? prices.data() : {};
+  const symbols = [
+    ...new Set([...Object.values(p.tradeKeys || {}), ...Object.values(p.companyKeys || {})]),
+  ];
+
+  const { cached, todo } = await db.runTransaction(async tx => {
+    const snap = await tx.get(ref);
+    const d = snap.exists ? snap.data() : {};
+    const ratings = d.ratings || {};
+    const stale = symbols.filter(s => {
+      const r = ratings[s];
+      if (!r) return true;
+      return now - (r.at || 0) > (r.empty ? RATING_RETRY_MS : RATING_TTL_MS);
+    });
+    const locked = d.lockUntil > now;
+    const batch = locked ? [] : stale.slice(0, RATING_BATCH);
+    if (batch.length) tx.set(ref, { lockUntil: now + RATING_LOCK_MS }, { merge: true });
+    return { cached: d, todo: { batch, stale: stale.length, locked } };
+  });
+
+  let ratings = cached.ratings || {};
+  if (todo.batch.length) {
+    const fresh = {};
+    const queue = [...todo.batch];
+    const worker = async () => {
+      while (queue.length) {
+        const s = queue.shift();
+        let m = null;
+        try {
+          m = await fetchRatingMetrics(s);
+          if (!m && s.endsWith('.NS')) m = await fetchRatingMetrics(s.replace(/\.NS$/, '.BO'));
+        } catch (e) {
+          console.warn('stockRatings', s, e && e.message);
+        }
+        fresh[s] = m || { empty: true, at: Date.now() };
+      }
+    };
+    await Promise.all([worker(), worker(), worker(), worker()]);
+    ratings = { ...ratings, ...fresh };
+    // Drop symbols no longer tracked.
+    const keep = new Set(symbols);
+    Object.keys(ratings).forEach(s => {
+      if (!keep.has(s)) delete ratings[s];
+    });
+    await ref.set({ ratings, updatedAt: Date.now(), lockUntil: 0 });
+  }
+  return {
+    ratings,
+    pending: Math.max(0, todo.stale - todo.batch.length),
+    busy: todo.locked,
+  };
+});
+
+/* ---------------------------------------------------------------------------
  * addToWatchlist — add a Company Analysis company to the shared watchlist.
  *
  * Records the day it was added and that moment's price (as the buy price of

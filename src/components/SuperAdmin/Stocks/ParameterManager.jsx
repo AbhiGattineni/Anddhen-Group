@@ -2,6 +2,13 @@ import React, { useState } from 'react';
 import PropTypes from 'prop-types';
 import { saveParameter, deleteParameter } from 'src/services/stocks/stocks';
 import { levelFor } from 'src/services/stocks/recommend';
+import { ruleFor, ruleText, METRIC_FOR } from 'src/services/stocks/ratings';
+
+const BASES = [
+  ['yoy', 'YoY growth %'],
+  ['level', 'Value'],
+  ['xProfit', '× net profit'],
+];
 
 const BLANK = {
   name: '',
@@ -50,6 +57,25 @@ const ParameterManager = ({ parameters, onChange }) => {
     }
   };
 
+  // Anddhen rating rule: how it's measured, target (1 point), okay (½ point).
+  const saveRule = async (p, field, raw) => {
+    const rule = ruleFor(p);
+    let v = raw;
+    if (field !== 'ratingBasis') {
+      const t = String(raw).trim();
+      if (t !== '' && Number.isNaN(Number(t))) return;
+      v = t === '' ? '' : Number(t);
+      const cur = field === 'ratingTarget' ? rule?.target : rule?.okay;
+      if (String(v) === String(cur ?? '')) return;
+    }
+    try {
+      await saveParameter({ ...p, [field]: v });
+      await onChange();
+    } catch (err) {
+      setError(err.message || 'Could not save the rating rule.');
+    }
+  };
+
   const remove = async key => {
     await deleteParameter(key);
     await onChange();
@@ -63,7 +89,8 @@ const ParameterManager = ({ parameters, onChange }) => {
           <p className="stk-card-sub">
             The metrics Company Analysis scores. “Direction” sets whether higher or lower is
             favourable; the optional “Healthy level” is the threshold a value should clear (e.g. ROE
-            ≥ 15). Both drive the recommendation.
+            ≥ 15). Both drive the recommendation. The “Rating rule” sets the Anddhen rating out of
+            10: meeting the target scores 1 point, the okay level ½.
           </p>
         </div>
       </div>
@@ -135,6 +162,7 @@ const ParameterManager = ({ parameters, onChange }) => {
               <th>Unit</th>
               <th>Direction</th>
               <th>Healthy level</th>
+              <th>Rating rule</th>
               <th>Description</th>
               <th style={{ width: 60 }}></th>
             </tr>
@@ -142,7 +170,7 @@ const ParameterManager = ({ parameters, onChange }) => {
           <tbody>
             {parameters.length === 0 && (
               <tr>
-                <td colSpan={6} className="text-center text-muted py-3">
+                <td colSpan={7} className="text-center text-muted py-3">
                   No parameters yet.
                 </td>
               </tr>
@@ -171,6 +199,65 @@ const ParameterManager = ({ parameters, onChange }) => {
                       onKeyDown={e => e.key === 'Enter' && e.currentTarget.blur()}
                     />
                   </div>
+                </td>
+                <td style={{ minWidth: 260 }}>
+                  {METRIC_FOR[p.key] ? (
+                    (() => {
+                      const rule = ruleFor(p);
+                      return (
+                        <div className="rule-edit">
+                          <select
+                            className="form-select form-select-sm"
+                            value={rule?.basis || 'level'}
+                            onChange={e => saveRule(p, 'ratingBasis', e.target.value)}
+                            title="How the rating measures it"
+                          >
+                            {BASES.map(([v, l]) => (
+                              <option key={v} value={v}>
+                                {l}
+                              </option>
+                            ))}
+                          </select>
+                          <div className="input-group input-group-sm">
+                            <span className="input-group-text" title="1 point">
+                              {rule?.higher === false ? '≤' : '≥'}
+                            </span>
+                            <input
+                              key={`${p.key}-t-${rule?.target ?? ''}`}
+                              className="form-control"
+                              type="number"
+                              step="any"
+                              defaultValue={rule?.target ?? ''}
+                              title="Target — 1 point. Enter or leave the field to save."
+                              onBlur={e => saveRule(p, 'ratingTarget', e.target.value)}
+                              onKeyDown={e => e.key === 'Enter' && e.currentTarget.blur()}
+                            />
+                            <span className="input-group-text" title="½ point">
+                              okay
+                            </span>
+                            <input
+                              key={`${p.key}-o-${rule?.okay ?? ''}`}
+                              className="form-control"
+                              type="number"
+                              step="any"
+                              defaultValue={rule?.okay ?? ''}
+                              title="Okay — ½ point. Empty = no half point."
+                              onBlur={e => saveRule(p, 'ratingOkay', e.target.value)}
+                              onKeyDown={e => e.key === 'Enter' && e.currentTarget.blur()}
+                            />
+                          </div>
+                          {rule && (
+                            <div className="small text-muted">
+                              {ruleText(p, rule)}
+                              {rule.note ? ` — ${rule.note}` : ''}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()
+                  ) : (
+                    <span className="small text-muted">Not in the rating (no data source)</span>
+                  )}
                 </td>
                 <td className="text-muted small">{p.description || '—'}</td>
                 <td>
