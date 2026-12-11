@@ -149,7 +149,7 @@ module.exports = function makeRatingFetcher({ log = console } = {}) {
     return a[0] && a[0][key] != null ? a[0][key] : null;
   }
 
-  return async function fetchRatingMetrics(symbol, errors = []) {
+  async function fetchRatingMetrics(symbol, errors = []) {
     const [{ q, a }, price] = await Promise.all([
       timeSeries(symbol, errors),
       lastPrice(symbol, errors),
@@ -181,5 +181,7 @@ module.exports = function makeRatingFetcher({ log = console } = {}) {
     });
     const found = Object.values(out).filter(Boolean).length;
     return found ? { ...out, at: Date.now() } : null;
-  };
+  }
+  fetchRatingMetrics.series = timeSeries;
+  return fetchRatingMetrics;
 };

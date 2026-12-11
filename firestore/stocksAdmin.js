@@ -586,6 +586,18 @@ async function ratingsProbe(list) {
       }
       const got = m ? Object.keys(m).filter(k => k !== 'at' && m[k]) : [];
       console.log(`${s} · ${Date.now() - t0}ms · metrics: ${got.join(',') || 'none'}`);
+      const sr = await fetchRatingMetrics.series(s, errors);
+      ['q', 'a'].forEach(k => {
+        const keys = ['revenue', 'income', 'eps', 'assets', 'debt', 'equity'];
+        console.log(
+          `    ${k}: ${sr[k].length} periods · ` +
+            keys.map(f => `${f} ${sr[k].filter(x => x[f] != null).length}`).join(' · ') +
+            ` · days ${sr[k]
+              .slice(0, 6)
+              .map(x => x.day)
+              .join(',')}`
+        );
+      });
       errors.forEach(e => console.log(`    ${String(e).slice(0, 220)}`));
     }
   };
