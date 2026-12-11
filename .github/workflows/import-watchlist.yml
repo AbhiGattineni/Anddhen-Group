@@ -12,7 +12,7 @@ on:
       task:
         description: 'What to run'
         type: choice
-        options: [import, remove, list, lookup, sectors, private-qty, demerger, rating-rules]
+        options: [import, remove, list, lookup, sectors, private-qty, demerger, rating-rules, ratings-status, ratings-probe, yahoo-raw]
         default: import
       query:
         description: 'For lookup: names to search, separated by ;'
@@ -91,6 +91,12 @@ jobs:
             node firestore/stocksAdmin.js lookup "$QUERY"
           elif [ "$TASK" = private-qty ]; then
             node firestore/stocksAdmin.js private-qty ${{ inputs.apply && '--apply' || '' }}
+          elif [ "$TASK" = yahoo-raw ]; then
+            node firestore/stocksAdmin.js yahoo-raw "$QUERY"
+          elif [ "$TASK" = ratings-probe ]; then
+            node firestore/stocksAdmin.js ratings-probe "$QUERY"
+          elif [ "$TASK" = ratings-status ]; then
+            node firestore/stocksAdmin.js ratings-status
           elif [ "$TASK" = rating-rules ]; then
             node firestore/stocksAdmin.js rating-rules ${{ inputs.apply && '--apply' || '' }}
           elif [ "$TASK" = demerger ]; then

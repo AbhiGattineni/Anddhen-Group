@@ -522,10 +522,137 @@ async function ratingRules() {
   console.log(`${apply ? 'Updated' : 'Would update'} ${n} parameters.`);
 }
 
+async function ratingsStatus() {
+  const snap = await db.doc('stockRatings/latest').get();
+  if (!snap.exists)
+    return console.log(
+      'stockRatings/latest does not exist — the function has not saved anything yet.'
+    );
+  const d = snap.data();
+  const r = d.ratings || {};
+  const syms = Object.keys(r);
+  const empty = syms.filter(s => r[s].empty).length;
+  console.log(`symbols: ${syms.length} · with data: ${syms.length - empty} · empty: ${empty}`);
+  console.log(
+    `updatedAt: ${d.updatedAt ? new Date(d.updatedAt).toISOString() : '—'} · lockUntil: ${d.lockUntil ? new Date(d.lockUntil).toISOString() : '—'}`
+  );
+  const keys = [
+    'revenueYoY',
+    'netProfitYoY',
+    'epsYoY',
+    'assetsYoY',
+    'debtToProfit',
+    'roe',
+    'pe',
+    'de',
+  ];
+  keys.forEach(k => console.log(`  ${k}: ${syms.filter(s => r[s][k]).length}`));
+  const p = await db.doc('stockPrices/latest').get();
+  const pd = p.exists ? p.data() : {};
+  const tracked = new Set([
+    ...Object.values(pd.tradeKeys || {}),
+    ...Object.values(pd.companyKeys || {}),
+  ]);
+  console.log(`tracked symbols in stockPrices: ${tracked.size}`);
+  syms
+    .filter(s => !r[s].empty)
+    .slice(0, 3)
+    .forEach(s => console.log(`  sample ${s}: ${JSON.stringify(r[s])}`));
+}
+
+// Run the stockRatings fetcher here (same code as the function) on a few
+// tracked symbols, 4 at a time like the function, and print what came back.
+async function ratingsProbe(list) {
+  const fetchRatingMetrics = require('../functions/ratings')({ log: { warn: () => {} } });
+  let symbols = list;
+  if (!symbols.length) {
+    const p = await db.doc('stockPrices/latest').get();
+    const pd = p.exists ? p.data() : {};
+    symbols = [
+      ...new Set([...Object.values(pd.tradeKeys || {}), ...Object.values(pd.companyKeys || {})]),
+    ].slice(0, 12);
+  }
+  const queue = [...symbols];
+  const worker = async () => {
+    while (queue.length) {
+      const s = queue.shift();
+      const errors = [];
+      const t0 = Date.now();
+      let m = null;
+      try {
+        m = await fetchRatingMetrics(s, errors);
+      } catch (e) {
+        errors.push(`threw: ${e.message}`);
+      }
+      const got = m ? Object.keys(m).filter(k => k !== 'at' && m[k]) : [];
+      console.log(`${s} · ${Date.now() - t0}ms · metrics: ${got.join(',') || 'none'}`);
+      const sr = await fetchRatingMetrics.series(s, errors);
+      ['q', 'a'].forEach(k => {
+        const keys = ['revenue', 'income', 'eps', 'assets', 'debt', 'equity'];
+        console.log(
+          `    ${k}: ${sr[k].length} periods · ` +
+            keys.map(f => `${f} ${sr[k].filter(x => x[f] != null).length}`).join(' · ') +
+            ` · days ${sr[k]
+              .slice(0, 6)
+              .map(x => x.day)
+              .join(',')}`
+        );
+      });
+      errors.forEach(e => console.log(`    ${String(e).slice(0, 220)}`));
+    }
+  };
+  await Promise.all([worker(), worker(), worker()]);
+}
+
+// Try variations of Yahoo's fundamentals request and print how many points come back.
+async function yahooRaw(symbol) {
+  const now = Math.floor(Date.now() / 1000);
+  const H = {
+    'User-Agent':
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36',
+  };
+  const variants = {
+    few_q_2016: ['quarterlyTotalRevenue,quarterlyDilutedEPS,quarterlyNetIncome', 1451606400],
+    few_a_2016: ['annualTotalRevenue,annualDilutedEPS,annualNetIncome', 1451606400],
+    trailing: ['trailingDilutedEPS,trailingTotalRevenue,trailingNetIncome', 1451606400],
+    q_5y: ['quarterlyTotalRevenue,quarterlyDilutedEPS', now - 5 * 365 * 86400],
+    eps_basic: ['quarterlyBasicEPS,annualBasicEPS,annualDilutedEPS', 1451606400],
+  };
+  for (const [name, [types, p1]] of Object.entries(variants)) {
+    for (const host of ['query1', 'query2']) {
+      const url = `https://${host}.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/${symbol}?symbol=${symbol}&type=${types}&period1=${p1}&period2=${now}`;
+      try {
+        const r = await fetch(url, { headers: H });
+        const j = r.ok ? await r.json() : null;
+        const res = (j && j.timeseries && j.timeseries.result) || [];
+        const desc = res
+          .map(x => {
+            const t = x.meta.type[0];
+            const pts = (x[t] || []).filter(Boolean);
+            return `${t}=${pts.length}${pts.length ? `(${pts[0].asOfDate}..${pts[pts.length - 1].asOfDate})` : ''}`;
+          })
+          .join(' ');
+        console.log(`${name} ${host} HTTP ${r.status}: ${desc}`);
+      } catch (e) {
+        console.log(`${name} ${host}: ${e.message}`);
+      }
+    }
+  }
+}
+
 (async () => {
   if (mode === 'private-qty') await privateQty();
   else if (mode === 'demerger') await demerger();
   else if (mode === 'rating-rules') await ratingRules();
+  else if (mode === 'ratings-status') await ratingsStatus();
+  else if (mode === 'yahoo-raw') await yahooRaw(String(rest[0] || 'RELIANCE.NS'));
+  else if (mode === 'ratings-probe')
+    await ratingsProbe(
+      String(rest[0] || '')
+        .split(';')
+        .map(x => x.trim())
+        .filter(Boolean)
+    );
   else if (mode === 'list') await list();
   else if (mode === 'lookup')
     await lookup(

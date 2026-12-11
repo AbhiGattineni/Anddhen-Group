@@ -178,7 +178,9 @@ export function rateStock(metrics, parameters, sector) {
       metric,
       status,
       points: pts,
-      why: metric.basis ? BASIS_LABEL[metric.basis] : '',
+      why: [metric.basis && BASIS_LABEL[metric.basis], metric.derived && 'EPS = profit ÷ shares']
+        .filter(Boolean)
+        .join(' · '),
     });
   });
   // Too little data to be fair: no score.
