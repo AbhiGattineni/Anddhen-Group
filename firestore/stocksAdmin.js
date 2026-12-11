@@ -363,6 +363,20 @@ async function demerger() {
       );
     })
   );
+  // Each piece's price as a % of its parent's price (ratios only), to check an existing split.
+  DEMERGERS.forEach(g => {
+    const all = tradesSnap.docs.map(d => d.data());
+    const par = all.find(t => base(t.ticker) === g.parent && t.side === 'buy');
+    if (!par) return;
+    const p0 = par.costSplit ? par.costSplit.original : Number(par.price);
+    g.children.forEach(c => {
+      const k = all.find(t => base(t.ticker) === c.ticker && t.side === 'buy');
+      if (k)
+        console.log(
+          `  ratio ${c.ticker}/${g.parent}: ${((Number(k.price) / p0) * 100).toFixed(2)}% (split says ${c.pct}%)`
+        );
+    });
+  });
   const n = { groups: 0, parents: 0, children: 0, created: 0, skipped: 0, unbalanced: 0 };
   const writes = [];
   for (const [uid, list] of byOwner) {
