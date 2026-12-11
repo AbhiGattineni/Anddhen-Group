@@ -14,6 +14,8 @@ import {
 import { SECTORS, OTHER, sectorOf } from 'src/services/stocks/sectors';
 import { useAuth } from 'src/hooks/useAuth';
 import LtpBar from './LtpBar';
+import { useRatings, rateStock } from 'src/services/stocks/ratings';
+import { RatingBreakdown } from './Rating';
 import {
   CompanyTimeline,
   buildJournalStocks,
@@ -56,9 +58,17 @@ SectorSelect.propTypes = {
  * notes and logs in one timeline. `target` is { companyId }, { journalKey }
  * (a Trade Journal stock that isn't a tracked company yet) or { add: true }.
  */
-const CompanyAnalysis = ({ target, onHide, companies, onCompaniesChange, canEdit }) => {
+const CompanyAnalysis = ({
+  target,
+  onHide,
+  companies,
+  parameters = [],
+  onCompaniesChange,
+  canEdit,
+}) => {
   const { user } = useAuth();
   const live = useLivePrices();
+  const { ratings, loading: ratingsLoading } = useRatings();
   const [companyId, setCompanyId] = useState('');
   const [msg, setMsg] = useState(null);
 
@@ -253,6 +263,24 @@ const CompanyAnalysis = ({ target, onHide, companies, onCompaniesChange, canEdit
       ? { name: journalStock.name || journalStock.ticker, ticker: journalStock.ticker }
       : null);
 
+  // Anddhen rating for the open stock: every parameter, value, target and points.
+  const ratingSymbol = company
+    ? live.companyKeys?.[company.id] ||
+      journalStocks
+        .map(st => linkedCompany(st) === company && journalSymbol(live, st))
+        .find(Boolean) ||
+      null
+    : journalStock
+      ? journalSymbol(live, journalStock)
+      : null;
+  const ratingSector = company
+    ? company.sector
+    : companyTrades.map(t => t.sector).find(x => x && x !== OTHER) || null;
+  const rating =
+    shownCompany && parameters.length
+      ? rateStock(ratingSymbol ? ratings[ratingSymbol] : null, parameters, ratingSector)
+      : null;
+
   const title = target?.add && !company ? 'Add company' : shownCompany?.name || 'Company';
 
   return (
@@ -427,6 +455,7 @@ const CompanyAnalysis = ({ target, onHide, companies, onCompaniesChange, canEdit
           </div>
         )}
         {msg && <div className={`alert alert-${msg.type} py-2 mb-3`}>{msg.text}</div>}
+        {rating && <RatingBreakdown result={rating} loading={ratingsLoading} />}
         {company && (
           <div className="ca-logs">
             <h6 className="stk-card-title mb-1">Logs</h6>
@@ -486,6 +515,7 @@ CompanyAnalysis.propTypes = {
   onHide: PropTypes.func.isRequired,
   canEdit: PropTypes.bool,
   companies: PropTypes.array.isRequired,
+  parameters: PropTypes.array,
   onCompaniesChange: PropTypes.func.isRequired,
 };
 

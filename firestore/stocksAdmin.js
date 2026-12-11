@@ -19,6 +19,9 @@
  *       each new stock gets the rest), and log any missing pieces of the same
  *       demerger. Only touches owners who logged a ~0-cost demerged stock.
  *       Prints only counts.
+ *   node firestore/stocksAdmin.js rating-rules [--apply]
+ *       write the Anddhen rating rules (basis, target, okay, note) from
+ *       src/services/stocks/ratings.js onto the built-in Parameters.
  */
 const admin = require('firebase-admin');
 const fs = require('fs');
@@ -495,9 +498,34 @@ async function demerger() {
   console.log(`Done · ${writes.length} writes.`);
 }
 
+async function ratingRules() {
+  const src = fs
+    .readFileSync(path.join(__dirname, '../src/services/stocks/ratings.js'), 'utf8')
+    .match(/export const DEFAULT_RULES = (\{[\s\S]*?\n\});/);
+  if (!src) throw new Error('DEFAULT_RULES not found in ratings.js');
+  // eslint-disable-next-line no-new-func
+  const RULES = new Function(`return ${src[1]};`)();
+  let n = 0;
+  for (const [key, rule] of Object.entries(RULES)) {
+    const ref = db.doc(`stockParameters/${key}`);
+    const snap = await ref.get();
+    if (!snap.exists) {
+      console.log(`  ${key}: no such parameter, skipped`);
+      continue;
+    }
+    console.log(
+      `  ${key}: ${rule.ratingBasis} · target ${rule.ratingTarget} · okay ${rule.ratingOkay}`
+    );
+    n += 1;
+    if (apply) await ref.set(rule, { merge: true });
+  }
+  console.log(`${apply ? 'Updated' : 'Would update'} ${n} parameters.`);
+}
+
 (async () => {
   if (mode === 'private-qty') await privateQty();
   else if (mode === 'demerger') await demerger();
+  else if (mode === 'rating-rules') await ratingRules();
   else if (mode === 'list') await list();
   else if (mode === 'lookup')
     await lookup(

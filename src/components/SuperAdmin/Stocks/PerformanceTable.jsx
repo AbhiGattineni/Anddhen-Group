@@ -15,6 +15,8 @@ import { subscribeWatchlist } from 'src/services/stocks/watchlist';
 import { useLivePrices, priceForTrade, priceForCompany } from 'src/services/stocks/livePrices';
 import { buildJournalStocks, journalSymbol, companyMatchesStock } from './JournalStocks';
 import { OTHER, SECTORS, sectorOf } from 'src/services/stocks/sectors';
+import { useRatings, rateStock } from 'src/services/stocks/ratings';
+import { RatingBadge } from './Rating';
 
 /**
  * Performance: one row per stock on the Stocks card (Trade Journal stocks and
@@ -88,6 +90,8 @@ export function buildRows({ trades, companies, watchlist, live, journalOnly = fa
           ? company.sector
           : sectorOf(its.map(t => t.sector).find(x => x && x !== OTHER)),
       start,
+      // Yahoo symbol, for the Anddhen rating.
+      symbol: symbol || (company && live.companyKeys?.[company.id]) || null,
       quote: priceForTrade(live, st) || priceForCompany(live, company),
     });
   });
@@ -114,6 +118,7 @@ export function buildRows({ trades, companies, watchlist, live, journalOnly = fa
               how: `Watchlist · ${w.alias}`,
             }
           : null,
+        symbol: live.companyKeys?.[c.id] || null,
         quote: priceForCompany(live, c),
       });
     });
@@ -140,6 +145,7 @@ export const openTarget = r => (r.companyId ? { companyId: r.companyId } : { jou
 
 const COLUMNS = [
   { key: 'ticker', label: 'Stock' },
+  { key: 'rating', label: 'Rating', num: true },
   { key: 'sector', label: 'Sector' },
   { key: 'source', label: 'Source' },
   { key: 'added', label: 'Date added' },
@@ -153,6 +159,7 @@ const COLUMNS = [
 // My investments: real quantities (private to me), so money columns.
 const COLUMNS_MINE = [
   { key: 'ticker', label: 'Stock' },
+  { key: 'rating', label: 'Rating', num: true },
   { key: 'sector', label: 'Sector' },
   { key: 'added', label: 'First bought' },
   { key: 'qty', label: 'Qty', num: true },
@@ -243,6 +250,7 @@ function downloadCsv(rows, label = 'all') {
     'Ticker',
     'Company',
     'Market',
+    'Anddhen rating',
     'Sector',
     'Source',
     'First log entry',
@@ -262,6 +270,7 @@ function downloadCsv(rows, label = 'all') {
       r.ticker,
       r.name,
       r.market,
+      r.rating ?? '',
       r.sector,
       r.source,
       r.start?.how || '',
@@ -292,8 +301,9 @@ function downloadCsv(rows, label = 'all') {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export default function PerformanceTable({ companies, onOpenCompany, canEdit }) {
+export default function PerformanceTable({ companies, parameters, onOpenCompany, canEdit }) {
   const live = useLivePrices();
+  const { ratings } = useRatings();
   // Alias and private quantities of the signed-in user.
   const { user, me, setMe, holdings } = useMyPortfolio();
   // "all" = everyone's trades + the watchlist; "mine" = only my own trades.
@@ -351,12 +361,21 @@ export default function PerformanceTable({ companies, onOpenCompany, canEdit }) 
   useEffect(() => subscribeTrades(setTrades, () => setTrades([])), []);
   useEffect(() => subscribeWatchlist(setWatchlist, () => setWatchlist({})), []);
 
-  const rows = useMemo(() => {
+  const baseRows = useMemo(() => {
     if (view === 'mine') {
       return buildMyRows({ trades, me, holdings, companies, live });
     }
     return buildRows({ trades, companies, watchlist, live });
   }, [view, me, trades, companies, watchlist, live, holdings]);
+  // Anddhen rating (0–10) from the stock's fundamentals and the Parameters' rules.
+  const rows = useMemo(
+    () =>
+      baseRows.map(r => ({
+        ...r,
+        rating: r.symbol ? rateStock(ratings[r.symbol], parameters, r.sector).score : null,
+      })),
+    [baseRows, ratings, parameters]
+  );
 
   const shown = useMemo(() => {
     const needle = q.trim().toLowerCase();
@@ -437,6 +456,12 @@ export default function PerformanceTable({ companies, onOpenCompany, canEdit }) 
   const amt = (n, r) => (n == null ? '—' : `${r.currency} ${fmtNum(n)}`);
   const cell = (r, key) => {
     switch (key) {
+      case 'rating':
+        return (
+          <td className="text-end">
+            <RatingBadge score={r.rating} />
+          </td>
+        );
       case 'sector':
         return <td className="small text-nowrap">{r.sector}</td>;
       case 'source':
@@ -832,6 +857,7 @@ export default function PerformanceTable({ companies, onOpenCompany, canEdit }) 
 
 PerformanceTable.propTypes = {
   companies: PropTypes.array.isRequired,
+  parameters: PropTypes.array,
   onOpenCompany: PropTypes.func.isRequired,
   canEdit: PropTypes.bool,
 };

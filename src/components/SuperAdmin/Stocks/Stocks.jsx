@@ -112,6 +112,7 @@ const Stocks = ({ isPublic = false }) => {
           {tab === 'performance' && (
             <PerformanceTable
               companies={companies}
+              parameters={parameters}
               onOpenCompany={setCompanyTarget}
               canEdit={canEdit}
             />
@@ -134,6 +135,7 @@ const Stocks = ({ isPublic = false }) => {
         target={companyTarget}
         onHide={() => setCompanyTarget(null)}
         companies={companies}
+        parameters={parameters}
         onCompaniesChange={refreshCompanies}
         canEdit={canEdit}
       />
