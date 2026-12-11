@@ -22,7 +22,14 @@ const FIELDS = {
   assets: ['TotalAssets'],
   debt: ['TotalDebt'],
   equity: ['StockholdersEquity', 'CommonStockEquity'],
+  shares: ['OrdinarySharesNumber', 'ShareIssued'],
 };
+// Small requests: Yahoo returns less history when one request asks for many series.
+const GROUPS = [
+  ['revenue', 'income', 'eps'],
+  ['assets', 'debt', 'equity', 'shares'],
+];
+const SINCE = 1451606400; // 2016-01-01
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -53,45 +60,62 @@ module.exports = function makeRatingFetcher({ log = console } = {}) {
   /** { quarterly: [...newest first], annual: [...] } with revenue, income, eps, … */
   async function timeSeries(symbol, errors) {
     const now = Math.floor(Date.now() / 1000);
-    const types = [];
-    ['quarterly', 'annual'].forEach(p =>
-      Object.values(FIELDS)
-        .flat()
-        .forEach(f => types.push(`${p}${f}`))
-    );
-    const url =
-      `https://query2.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/` +
-      `${encodeURIComponent(symbol)}?symbol=${encodeURIComponent(symbol)}` +
-      `&type=${types.join(',')}&period1=${now - Math.round(5 * 365.25 * 86400)}&period2=${now}` +
-      `&merge=false&padTimeSeries=true&lang=en-US&region=US`;
-    const j = await getJson(url, errors, 'timeseries');
-    const results = (j && j.timeseries && j.timeseries.result) || [];
     const out = { quarterly: new Map(), annual: new Map() };
-    results.forEach(res => {
-      const type = res.meta && res.meta.type && res.meta.type[0];
-      if (!type) return;
-      const period = type.startsWith('quarterly') ? 'quarterly' : 'annual';
-      const field = type.slice(period.length);
-      const key = Object.keys(FIELDS).find(k => FIELDS[k].includes(field));
-      if (!key) return;
-      (res[type] || []).forEach(pt => {
-        const v = pt && pt.reportedValue && pt.reportedValue.raw;
-        if (!pt || !pt.asOfDate || typeof v !== 'number') return;
-        const row = out[period].get(pt.asOfDate) || {
-          day: pt.asOfDate,
-          at: Date.parse(pt.asOfDate),
-        };
-        // First listed field wins (e.g. TotalRevenue over OperatingRevenue).
-        const rank = FIELDS[key].indexOf(field);
-        if (row[key] == null || rank < (row[`${key}Rank`] ?? 99)) {
-          row[key] = v;
-          row[`${key}Rank`] = rank;
-        }
-        out[period].set(pt.asOfDate, row);
+    const requests = [];
+    ['quarterly', 'annual'].forEach(period =>
+      GROUPS.forEach(keys => {
+        const types = keys.flatMap(k => FIELDS[k].map(f => `${period}${f}`)).join(',');
+        requests.push(
+          getJson(
+            `https://query2.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/` +
+              `${encodeURIComponent(symbol)}?symbol=${encodeURIComponent(symbol)}` +
+              `&type=${types}&period1=${SINCE}&period2=${now}`,
+            errors,
+            `timeseries ${period}`
+          )
+        );
+      })
+    );
+    const responses = await Promise.all(requests);
+    responses.forEach(j => {
+      const results = (j && j.timeseries && j.timeseries.result) || [];
+      results.forEach(res => {
+        const type = res.meta && res.meta.type && res.meta.type[0];
+        if (!type) return;
+        const period = type.startsWith('quarterly') ? 'quarterly' : 'annual';
+        const field = type.slice(period.length);
+        const key = Object.keys(FIELDS).find(k => FIELDS[k].includes(field));
+        if (!key) return;
+        (res[type] || []).forEach(pt => {
+          const v = pt && pt.reportedValue && pt.reportedValue.raw;
+          if (!pt || !pt.asOfDate || typeof v !== 'number') return;
+          const row = out[period].get(pt.asOfDate) || {
+            day: pt.asOfDate,
+            at: Date.parse(pt.asOfDate),
+          };
+          // First listed field wins (e.g. TotalRevenue over OperatingRevenue).
+          const rank = FIELDS[key].indexOf(field);
+          if (row[key] == null || rank < (row[`${key}Rank`] ?? 99)) {
+            row[key] = v;
+            row[`${key}Rank`] = rank;
+          }
+          out[period].set(pt.asOfDate, row);
+        });
       });
     });
-    const sorted = m => [...m.values()].sort((a, b) => b.at - a.at);
-    return { q: sorted(out.quarterly), a: sorted(out.annual) };
+    const sorted = m => [...m.values()].sort((x, y) => y.at - x.at);
+    const q = sorted(out.quarterly);
+    const a = sorted(out.annual);
+    // No reported EPS (common for Indian stocks): net profit ÷ latest share count.
+    const shares = (q.find(x => x.shares > 0) || a.find(x => x.shares > 0) || {}).shares;
+    let epsDerived = false;
+    if (shares && ![...q, ...a].some(x => x.eps != null)) {
+      [...q, ...a].forEach(x => {
+        if (x.income != null) x.eps = x.income / shares;
+      });
+      epsDerived = true;
+    }
+    return { q, a, shares, epsDerived };
   }
 
   async function lastPrice(symbol, errors) {
@@ -150,7 +174,7 @@ module.exports = function makeRatingFetcher({ log = console } = {}) {
   }
 
   async function fetchRatingMetrics(symbol, errors = []) {
-    const [{ q, a }, price] = await Promise.all([
+    const [{ q, a, shares, epsDerived }, price] = await Promise.all([
       timeSeries(symbol, errors),
       lastPrice(symbol, errors),
     ]);
@@ -170,16 +194,24 @@ module.exports = function makeRatingFetcher({ log = console } = {}) {
       revenueYoY: flowYoY(q, a, 'revenue'),
       netProfitYoY: flowYoY(q, a, 'income'),
       epsYoY: flowYoY(q, a, 'eps'),
+      // P/E: price ÷ yearly EPS (= market cap ÷ yearly profit when EPS is derived).
       assetsYoY: stockYoY(q, a, 'assets'),
       debtToProfit: v(debtToProfit),
       roe: v(income != null && equity > 0 ? r2((income / equity) * 100) : null),
-      pe: v(price != null && eps > 0 ? r2(price / eps) : null),
+      pe: v(
+        price != null && eps > 0
+          ? r2(price / eps)
+          : price != null && shares > 0 && income > 0
+            ? r2((price * shares) / income)
+            : null
+      ),
       de: v(debt != null && equity > 0 ? r2(debt / equity) : null),
     };
     Object.keys(out).forEach(k => {
       if (!out[k] || out[k].value == null) out[k] = null;
     });
     const found = Object.values(out).filter(Boolean).length;
+    if (out.epsYoY && epsDerived) out.epsYoY.derived = true;
     return found ? { ...out, at: Date.now() } : null;
   }
   fetchRatingMetrics.series = timeSeries;
