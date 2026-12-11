@@ -13,6 +13,12 @@
  *       move each trade's real quantity into tradeHoldings/{tradeId} (private
  *       to its author) and set the public trade to 1 share. Prints only
  *       counts — no tickers, aliases or quantities (workflow logs are public).
+ *   node firestore/stocksAdmin.js demerger [--apply]
+ *       demerged stocks logged at ~0 cost (JIOFIN, NSLNISP, VAML …): split the
+ *       parent's buy cost by the company's announced % (parent keeps its share,
+ *       each new stock gets the rest), and log any missing pieces of the same
+ *       demerger. Only touches owners who logged a ~0-cost demerged stock.
+ *       Prints only counts.
  */
 const admin = require('firebase-admin');
 const fs = require('fs');
@@ -262,8 +268,236 @@ async function privateQty() {
   );
 }
 
+// Cost of acquisition split, as announced by each company. Each group adds up to 100%.
+const DEMERGERS = [
+  {
+    parent: 'RELIANCE',
+    record: '2023-07-20',
+    keep: 95.32,
+    children: [
+      {
+        ticker: 'JIOFIN',
+        pct: 4.68,
+        name: 'Jio Financial Services Limited',
+        sector: 'Banking & Finance',
+      },
+    ],
+  },
+  {
+    parent: 'NMDC',
+    record: '2022-10-28',
+    keep: 42.71,
+    children: [
+      { ticker: 'NSLNISP', pct: 57.29, name: 'NMDC Steel Limited', sector: 'Metals & Mining' },
+    ],
+  },
+  {
+    parent: 'VEDL',
+    record: '2026-05-01',
+    keep: 52.34,
+    children: [
+      {
+        ticker: 'VAML',
+        pct: 7.15,
+        name: 'Vedanta Aluminium Metal Limited',
+        sector: 'Metals & Mining',
+      },
+      {
+        ticker: 'VOGL',
+        pct: 21.49,
+        name: 'Vedanta Oil and Gas Limited',
+        sector: 'Oil, Gas & Fuels',
+      },
+      {
+        ticker: 'VEDPOWER',
+        pct: 12.23,
+        name: 'Vedanta Power Limited',
+        sector: 'Power & Renewable Energy',
+      },
+      {
+        ticker: 'VISL',
+        pct: 6.79,
+        name: 'Vedanta Iron and Steel Limited',
+        sector: 'Metals & Mining',
+      },
+    ],
+  },
+];
+const ZERO_COST = 1; // a demerged stock logged below ₹1 is treated as "free"
+const round2 = n => Math.round(n * 100) / 100;
+const dayOf = t => String(t.tradeDate || '').slice(0, 10);
+
+async function demerger() {
+  for (const g of DEMERGERS) {
+    const sum = g.keep + g.children.reduce((a, c) => a + c.pct, 0);
+    if (Math.abs(sum - 100) > 0.001) throw new Error(`Split for a group adds to ${sum}%, not 100%`);
+  }
+  const [tradesSnap, ownersSnap, holdSnap] = await Promise.all([
+    db.collection('trades').get(),
+    db.collection('tradeOwners').get(),
+    db.collection('tradeHoldings').get(),
+  ]);
+  const ownerOf = new Map(ownersSnap.docs.map(d => [d.id, d.data().uid]));
+  const qtyOf = new Map(holdSnap.docs.map(d => [d.id, Number(d.data().quantity) || 1]));
+  const byOwner = new Map();
+  tradesSnap.docs.forEach(d => {
+    const uid = ownerOf.get(d.id);
+    if (!uid) return;
+    const t = { id: d.id, ref: d.ref, ...d.data(), qty: qtyOf.get(d.id) || 1 };
+    if (!byOwner.has(uid)) byOwner.set(uid, []);
+    byOwner.get(uid).push(t);
+  });
+
+  // Public trade counts per ticker (no owners or quantities), to see why a group is missed.
+  DEMERGERS.forEach(g =>
+    [g.parent, ...g.children.map(c => c.ticker)].forEach(tk => {
+      const ts = tradesSnap.docs
+        .map(d => ({ id: d.id, ...d.data() }))
+        .filter(t => base(t.ticker) === tk);
+      if (!ts.length) return console.log(`  ${tk}: no trades`);
+      const free = ts.filter(t => t.side === 'buy' && Number(t.price) < ZERO_COST).length;
+      const noOwner = ts.filter(t => !ownerOf.get(t.id)).length;
+      const early = ts.filter(t => dayOf(t) <= g.record).length;
+      console.log(
+        `  ${tk}: ${ts.length} trade(s) · below ₹1: ${free} · on/before ${g.record}: ${early} · no owner: ${noOwner}`
+      );
+    })
+  );
+  // Each piece's price as a % of its parent's price (ratios only), to check an existing split.
+  DEMERGERS.forEach(g => {
+    const all = tradesSnap.docs.map(d => d.data());
+    const par = all.find(t => base(t.ticker) === g.parent && t.side === 'buy');
+    if (!par) return;
+    const p0 = par.costSplit ? par.costSplit.original : Number(par.price);
+    g.children.forEach(c => {
+      const k = all.find(t => base(t.ticker) === c.ticker && t.side === 'buy');
+      if (k)
+        console.log(
+          `  ratio ${c.ticker}/${g.parent}: ${((Number(k.price) / p0) * 100).toFixed(2)}% (split says ${c.pct}%)`
+        );
+    });
+  });
+  const n = { groups: 0, parents: 0, children: 0, created: 0, skipped: 0, unbalanced: 0 };
+  const writes = [];
+  for (const [uid, list] of byOwner) {
+    for (const g of DEMERGERS) {
+      const childTickers = new Set(g.children.map(c => c.ticker));
+      const zeroKids = list.filter(
+        t => t.side === 'buy' && childTickers.has(base(t.ticker)) && Number(t.price) < ZERO_COST
+      );
+      if (!zeroKids.length) continue; // this owner didn't log a free demerged stock
+      const parentTrades = list.filter(t => base(t.ticker) === g.parent && dayOf(t) <= g.record);
+      const lots = parentTrades.filter(t => t.side === 'buy');
+      // Already split earlier: use the original price saved on the trade.
+      const orig = t => (t.costSplit ? t.costSplit.original : Number(t.price));
+      const boughtQty = lots.reduce((a, t) => a + t.qty, 0);
+      const soldQty = parentTrades.filter(t => t.side === 'sell').reduce((a, t) => a + t.qty, 0);
+      const held = boughtQty - soldQty;
+      if (!lots.length || held <= 0) {
+        n.skipped += 1;
+        continue;
+      }
+      n.groups += 1;
+      const before = lots.reduce((a, t) => a + orig(t) * t.qty, 0);
+      const avg = before / boughtQty;
+      let after = 0;
+      for (const t of lots) {
+        const price = round2((orig(t) * g.keep) / 100);
+        after += price * t.qty;
+        if (!t.costSplit) {
+          n.parents += 1;
+          writes.push(() =>
+            t.ref.update({
+              price,
+              costSplit: { original: orig(t), keep: g.keep, record: g.record },
+              updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+            })
+          );
+        }
+      }
+      const sample = lots[0];
+      const suffix = /\.(NS|BO)$/i.test(sample.ticker)
+        ? String(sample.ticker).slice(-3).toUpperCase()
+        : '';
+      for (const c of g.children) {
+        const price = round2((avg * c.pct) / 100);
+        after += price * boughtQty;
+        const desc =
+          `Received from the ${g.parent} demerger (1 share per ${g.parent} share, record date ${g.record}). ` +
+          `Cost = ${c.pct}% of the ${g.parent} buy cost; ${g.parent} keeps ${g.keep}%.`;
+        const existing = list.filter(t => t.side === 'buy' && base(t.ticker) === c.ticker);
+        const free = existing.filter(t => Number(t.price) < ZERO_COST);
+        free.forEach(t => {
+          n.children += 1;
+          writes.push(() =>
+            t.ref.update({
+              price,
+              tradeDate: g.record,
+              description: [desc, t.description].filter(Boolean).join('\n\n').slice(0, 4000),
+              costSplit: { from: g.parent, pct: c.pct, record: g.record },
+              updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+            })
+          );
+        });
+        if (existing.length) continue;
+        n.created += 1;
+        writes.push(async () => {
+          const ref = db.collection('trades').doc();
+          const batch = db.batch();
+          batch.set(db.doc(`tradeOwners/${ref.id}`), { uid });
+          batch.set(db.doc(`tradeHoldings/${ref.id}`), {
+            uid,
+            quantity: held,
+            updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+          });
+          batch.set(ref, {
+            ticker: c.ticker + suffix,
+            companyName: c.name,
+            market: sample.market || 'IN',
+            currency: sample.currency || 'INR',
+            side: 'buy',
+            price,
+            quantity: 1,
+            tradeDate: g.record,
+            description: desc,
+            sector: SECTORS.includes(c.sector) ? c.sector : OTHER,
+            sourceUrl: '',
+            aliasId: sample.aliasId || null,
+            alias: sample.alias || null,
+            up: 0,
+            down: 0,
+            costSplit: { from: g.parent, pct: c.pct, record: g.record },
+            createdAt: admin.firestore.FieldValue.serverTimestamp(),
+            updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+          });
+          await batch.commit();
+        });
+      }
+      // Total cost before and after must match (allowing paise rounding).
+      if (Math.abs(after - before) > 0.01 * (g.children.length + 1) * boughtQty) n.unbalanced += 1;
+    }
+  }
+  console.log(
+    `${apply ? 'APPLY' : 'DRY RUN'} · demerger groups found: ${n.groups} · skipped (no parent buy before record date): ${n.skipped}`
+  );
+  console.log(
+    `Parent buys to re-cost: ${n.parents} · free demerged trades to price: ${n.children} · missing pieces to log: ${n.created}`
+  );
+  console.log(
+    `Cost balanced (parent + pieces = original): ${n.unbalanced ? `NO for ${n.unbalanced} group(s)` : 'yes'}`
+  );
+  if (n.unbalanced) {
+    console.log('Nothing written: totals did not balance.');
+    return;
+  }
+  if (!apply) return;
+  for (const w of writes) await w();
+  console.log(`Done · ${writes.length} writes.`);
+}
+
 (async () => {
   if (mode === 'private-qty') await privateQty();
+  else if (mode === 'demerger') await demerger();
   else if (mode === 'list') await list();
   else if (mode === 'lookup')
     await lookup(
@@ -274,7 +508,9 @@ async function privateQty() {
     );
   else if (mode === 'sectors') await sectors();
   else {
-    console.error('Usage: stocksAdmin.js list | lookup "a;b" | sectors [--apply] | private-qty [--apply]');
+    console.error(
+      'Usage: stocksAdmin.js list | lookup "a;b" | sectors [--apply] | private-qty [--apply] | demerger [--apply]'
+    );
     process.exit(1);
   }
   process.exit(0);
