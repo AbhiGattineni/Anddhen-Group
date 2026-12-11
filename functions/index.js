@@ -1001,7 +1001,8 @@ exports.stockPrices = onCall({ timeoutSeconds: 120 }, async request => {
 const RATINGS_DOC = 'stockRatings/latest';
 const RATING_TTL_MS = 7 * 24 * 3600 * 1000;
 const RATING_RETRY_MS = 24 * 3600 * 1000; // a symbol with no data: try again tomorrow
-const RATING_BATCH = 24;
+const RATING_BATCH = 120;
+const RATING_VERSION = 2; // bump to refetch every symbol after a fetcher change
 const RATING_LOCK_MS = 4 * 60 * 1000;
 const fetchRatingMetrics = require('./ratings')();
 
@@ -1020,7 +1021,7 @@ exports.stockRatings = onCall({ timeoutSeconds: 300, memory: '512MiB' }, async (
     const ratings = d.ratings || {};
     const stale = symbols.filter(s => {
       const r = ratings[s];
-      if (!r) return true;
+      if (!r || r.v !== RATING_VERSION) return true;
       return now - (r.at || 0) > (r.empty ? RATING_RETRY_MS : RATING_TTL_MS);
     });
     const locked = d.lockUntil > now;
@@ -1043,7 +1044,7 @@ exports.stockRatings = onCall({ timeoutSeconds: 300, memory: '512MiB' }, async (
         } catch (e) {
           console.warn('stockRatings', s, e && e.message);
         }
-        fresh[s] = m || { empty: true, at: Date.now() };
+        fresh[s] = { ...(m || { empty: true, at: Date.now() }), v: RATING_VERSION };
       }
     };
     await Promise.all([worker(), worker(), worker()]);
