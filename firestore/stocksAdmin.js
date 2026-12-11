@@ -348,6 +348,21 @@ async function demerger() {
     byOwner.get(uid).push(t);
   });
 
+  // Public trade counts per ticker (no owners or quantities), to see why a group is missed.
+  DEMERGERS.forEach(g =>
+    [g.parent, ...g.children.map(c => c.ticker)].forEach(tk => {
+      const ts = tradesSnap.docs
+        .map(d => ({ id: d.id, ...d.data() }))
+        .filter(t => base(t.ticker) === tk);
+      if (!ts.length) return console.log(`  ${tk}: no trades`);
+      const free = ts.filter(t => t.side === 'buy' && Number(t.price) < ZERO_COST).length;
+      const noOwner = ts.filter(t => !ownerOf.get(t.id)).length;
+      const early = ts.filter(t => dayOf(t) <= g.record).length;
+      console.log(
+        `  ${tk}: ${ts.length} trade(s) · below ₹1: ${free} · on/before ${g.record}: ${early} · no owner: ${noOwner}`
+      );
+    })
+  );
   const n = { groups: 0, parents: 0, children: 0, created: 0, skipped: 0, unbalanced: 0 };
   const writes = [];
   for (const [uid, list] of byOwner) {
