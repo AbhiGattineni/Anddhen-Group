@@ -560,11 +560,68 @@ async function ratingsStatus() {
     .forEach(s => console.log(`  sample ${s}: ${JSON.stringify(r[s])}`));
 }
 
+// Run the stockRatings fetcher here (same code as the function) on a few
+// tracked symbols, 4 at a time like the function, and print what came back.
+async function ratingsProbe(list) {
+  const yahooFinance = require('yahoo-finance2').default;
+  yahooFinance.suppressNotices(['yahooSurvey']);
+  const YF_OPTS = { validateResult: false };
+  const yfRetry = async (fn, n = 3) => {
+    for (let i = 0; ; i += 1) {
+      try {
+        return await fn();
+      } catch (e) {
+        if (i >= n - 1) throw e;
+        await sleep(800 * (i + 1));
+      }
+    }
+  };
+  const fetchRatingMetrics = require('../functions/ratings')({
+    yahooFinance,
+    yfRetry,
+    YF_OPTS,
+    log: { warn: () => {} },
+  });
+  let symbols = list;
+  if (!symbols.length) {
+    const p = await db.doc('stockPrices/latest').get();
+    const pd = p.exists ? p.data() : {};
+    symbols = [
+      ...new Set([...Object.values(pd.tradeKeys || {}), ...Object.values(pd.companyKeys || {})]),
+    ].slice(0, 12);
+  }
+  const queue = [...symbols];
+  const worker = async () => {
+    while (queue.length) {
+      const s = queue.shift();
+      const errors = [];
+      const t0 = Date.now();
+      let m = null;
+      try {
+        m = await fetchRatingMetrics(s, errors);
+      } catch (e) {
+        errors.push(`threw: ${e.message}`);
+      }
+      const got = m ? Object.keys(m).filter(k => k !== 'at' && m[k]) : [];
+      console.log(`${s} · ${Date.now() - t0}ms · metrics: ${got.join(',') || 'none'}`);
+      errors.forEach(e => console.log(`    ${String(e).slice(0, 220)}`));
+    }
+  };
+  await Promise.all([worker(), worker(), worker(), worker()]);
+}
+
 (async () => {
   if (mode === 'private-qty') await privateQty();
   else if (mode === 'demerger') await demerger();
   else if (mode === 'rating-rules') await ratingRules();
   else if (mode === 'ratings-status') await ratingsStatus();
+  else if (mode === 'ratings-probe')
+    await ratingsProbe(
+      String(rest[0] || '')
+        .split(';')
+        .map(x => x.trim())
+        .filter(Boolean)
+    );
   else if (mode === 'list') await list();
   else if (mode === 'lookup')
     await lookup(
