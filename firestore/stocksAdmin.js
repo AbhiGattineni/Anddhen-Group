@@ -604,11 +604,48 @@ async function ratingsProbe(list) {
   await Promise.all([worker(), worker(), worker()]);
 }
 
+// Try variations of Yahoo's fundamentals request and print how many points come back.
+async function yahooRaw(symbol) {
+  const now = Math.floor(Date.now() / 1000);
+  const H = {
+    'User-Agent':
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36',
+  };
+  const variants = {
+    few_q_2016: ['quarterlyTotalRevenue,quarterlyDilutedEPS,quarterlyNetIncome', 1451606400],
+    few_a_2016: ['annualTotalRevenue,annualDilutedEPS,annualNetIncome', 1451606400],
+    trailing: ['trailingDilutedEPS,trailingTotalRevenue,trailingNetIncome', 1451606400],
+    q_5y: ['quarterlyTotalRevenue,quarterlyDilutedEPS', now - 5 * 365 * 86400],
+    eps_basic: ['quarterlyBasicEPS,annualBasicEPS,annualDilutedEPS', 1451606400],
+  };
+  for (const [name, [types, p1]] of Object.entries(variants)) {
+    for (const host of ['query1', 'query2']) {
+      const url = `https://${host}.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/${symbol}?symbol=${symbol}&type=${types}&period1=${p1}&period2=${now}`;
+      try {
+        const r = await fetch(url, { headers: H });
+        const j = r.ok ? await r.json() : null;
+        const res = (j && j.timeseries && j.timeseries.result) || [];
+        const desc = res
+          .map(x => {
+            const t = x.meta.type[0];
+            const pts = (x[t] || []).filter(Boolean);
+            return `${t}=${pts.length}${pts.length ? `(${pts[0].asOfDate}..${pts[pts.length - 1].asOfDate})` : ''}`;
+          })
+          .join(' ');
+        console.log(`${name} ${host} HTTP ${r.status}: ${desc}`);
+      } catch (e) {
+        console.log(`${name} ${host}: ${e.message}`);
+      }
+    }
+  }
+}
+
 (async () => {
   if (mode === 'private-qty') await privateQty();
   else if (mode === 'demerger') await demerger();
   else if (mode === 'rating-rules') await ratingRules();
   else if (mode === 'ratings-status') await ratingsStatus();
+  else if (mode === 'yahoo-raw') await yahooRaw(String(rest[0] || 'RELIANCE.NS'));
   else if (mode === 'ratings-probe')
     await ratingsProbe(
       String(rest[0] || '')
