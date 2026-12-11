@@ -49,7 +49,7 @@ jobs:
           node-version: '20'
 
       - name: Install the Admin SDK
-        run: npm install --no-save --no-audit --no-fund firebase-admin@12 yahoo-finance2@2.13.3
+        run: npm install --no-save --no-audit --no-fund firebase-admin@12
 
       - name: Check the service account secret is present
         env:

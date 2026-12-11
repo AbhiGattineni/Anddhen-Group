@@ -1003,7 +1003,7 @@ const RATING_TTL_MS = 7 * 24 * 3600 * 1000;
 const RATING_RETRY_MS = 24 * 3600 * 1000; // a symbol with no data: try again tomorrow
 const RATING_BATCH = 24;
 const RATING_LOCK_MS = 4 * 60 * 1000;
-const fetchRatingMetrics = require('./ratings')({ yahooFinance, yfRetry, YF_OPTS });
+const fetchRatingMetrics = require('./ratings')();
 
 exports.stockRatings = onCall({ timeoutSeconds: 300, memory: '512MiB' }, async () => {
   const ref = db.doc(RATINGS_DOC);
@@ -1046,7 +1046,7 @@ exports.stockRatings = onCall({ timeoutSeconds: 300, memory: '512MiB' }, async (
         fresh[s] = m || { empty: true, at: Date.now() };
       }
     };
-    await Promise.all([worker(), worker(), worker(), worker()]);
+    await Promise.all([worker(), worker(), worker()]);
     ratings = { ...ratings, ...fresh };
     // Drop symbols no longer tracked.
     const keep = new Set(symbols);

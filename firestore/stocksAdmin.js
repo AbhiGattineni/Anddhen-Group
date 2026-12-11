@@ -563,25 +563,7 @@ async function ratingsStatus() {
 // Run the stockRatings fetcher here (same code as the function) on a few
 // tracked symbols, 4 at a time like the function, and print what came back.
 async function ratingsProbe(list) {
-  const yahooFinance = require('yahoo-finance2').default;
-  yahooFinance.suppressNotices(['yahooSurvey']);
-  const YF_OPTS = { validateResult: false };
-  const yfRetry = async (fn, n = 3) => {
-    for (let i = 0; ; i += 1) {
-      try {
-        return await fn();
-      } catch (e) {
-        if (i >= n - 1) throw e;
-        await sleep(800 * (i + 1));
-      }
-    }
-  };
-  const fetchRatingMetrics = require('../functions/ratings')({
-    yahooFinance,
-    yfRetry,
-    YF_OPTS,
-    log: { warn: () => {} },
-  });
+  const fetchRatingMetrics = require('../functions/ratings')({ log: { warn: () => {} } });
   let symbols = list;
   if (!symbols.length) {
     const p = await db.doc('stockPrices/latest').get();
@@ -607,7 +589,7 @@ async function ratingsProbe(list) {
       errors.forEach(e => console.log(`    ${String(e).slice(0, 220)}`));
     }
   };
-  await Promise.all([worker(), worker(), worker(), worker()]);
+  await Promise.all([worker(), worker(), worker()]);
 }
 
 (async () => {
