@@ -522,10 +522,49 @@ async function ratingRules() {
   console.log(`${apply ? 'Updated' : 'Would update'} ${n} parameters.`);
 }
 
+async function ratingsStatus() {
+  const snap = await db.doc('stockRatings/latest').get();
+  if (!snap.exists)
+    return console.log(
+      'stockRatings/latest does not exist — the function has not saved anything yet.'
+    );
+  const d = snap.data();
+  const r = d.ratings || {};
+  const syms = Object.keys(r);
+  const empty = syms.filter(s => r[s].empty).length;
+  console.log(`symbols: ${syms.length} · with data: ${syms.length - empty} · empty: ${empty}`);
+  console.log(
+    `updatedAt: ${d.updatedAt ? new Date(d.updatedAt).toISOString() : '—'} · lockUntil: ${d.lockUntil ? new Date(d.lockUntil).toISOString() : '—'}`
+  );
+  const keys = [
+    'revenueYoY',
+    'netProfitYoY',
+    'epsYoY',
+    'assetsYoY',
+    'debtToProfit',
+    'roe',
+    'pe',
+    'de',
+  ];
+  keys.forEach(k => console.log(`  ${k}: ${syms.filter(s => r[s][k]).length}`));
+  const p = await db.doc('stockPrices/latest').get();
+  const pd = p.exists ? p.data() : {};
+  const tracked = new Set([
+    ...Object.values(pd.tradeKeys || {}),
+    ...Object.values(pd.companyKeys || {}),
+  ]);
+  console.log(`tracked symbols in stockPrices: ${tracked.size}`);
+  syms
+    .filter(s => !r[s].empty)
+    .slice(0, 3)
+    .forEach(s => console.log(`  sample ${s}: ${JSON.stringify(r[s])}`));
+}
+
 (async () => {
   if (mode === 'private-qty') await privateQty();
   else if (mode === 'demerger') await demerger();
   else if (mode === 'rating-rules') await ratingRules();
+  else if (mode === 'ratings-status') await ratingsStatus();
   else if (mode === 'list') await list();
   else if (mode === 'lookup')
     await lookup(
