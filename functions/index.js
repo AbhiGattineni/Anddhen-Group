@@ -1000,34 +1000,43 @@ exports.stockPrices = onCall({ timeoutSeconds: 120 }, async request => {
  * weekly cache plus a lock bound the Yahoo traffic.
  * ------------------------------------------------------------------------- */
 const RATINGS_DOC = 'stockRatings/latest';
+const RATINGS_VERSION = 2;
 const RATING_TTL_MS = 7 * 24 * 3600 * 1000;
 const RATING_RETRY_MS = 24 * 3600 * 1000; // a symbol with no data: try again tomorrow
 const RATING_BATCH = 24;
 const RATING_LOCK_MS = 4 * 60 * 1000;
 const DAY_MS = 24 * 3600 * 1000;
 
-function seriesByDate(rows) {
-  const byDate = new Map();
-  (rows || []).forEach(r => {
-    const d = r.date instanceof Date ? r.date : new Date(Number(r.date) * 1000);
-    if (Number.isNaN(d.getTime())) return;
-    const k = d.toISOString().slice(0, 10);
-    byDate.set(k, { ...(byDate.get(k) || {}), ...r, at: d.getTime(), day: k });
-  });
-  return [...byDate.values()]
-    .sort((a, b) => b.at - a.at)
-    .map(r => ({
-      at: r.at,
-      day: r.day,
-      revenue: num(r.totalRevenue) ?? num(r.operatingRevenue),
-      income: num(r.netIncome) ?? num(r.netIncomeCommonStockholders),
-      eps: num(r.dilutedEPS) ?? num(r.basicEPS),
-      assets: num(r.totalAssets),
-      debt: num(r.totalDebt),
-      equity: num(r.stockholdersEquity),
-      shares: num(r.ordinarySharesNumber) ?? num(r.shareIssued),
-    }));
-}
+const YF_BROWSER_UA =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+
+// Unauthenticated Yahoo fundamentals-timeseries fields (no crumb/cookie needed,
+// works reliably from Google Cloud Functions where yahoo-finance2 gets HTTP 429).
+const YF_TS_TYPES = [
+  'annualOperatingRevenue',
+  'quarterlyOperatingRevenue',
+  'trailingOperatingRevenue',
+  'annualNetIncome',
+  'quarterlyNetIncome',
+  'trailingNetIncome',
+  'annualNetIncomeCommonStockholders',
+  'quarterlyNetIncomeCommonStockholders',
+  'trailingNetIncomeCommonStockholders',
+  'annualTotalAssets',
+  'quarterlyTotalAssets',
+  'annualTotalDebt',
+  'quarterlyTotalDebt',
+  'annualStockholdersEquity',
+  'quarterlyStockholdersEquity',
+  'annualCommonStockEquity',
+  'quarterlyCommonStockEquity',
+  'annualOrdinarySharesNumber',
+  'quarterlyOrdinarySharesNumber',
+  'annualPeRatio',
+  'quarterlyPeRatio',
+  'annualPbRatio',
+  'quarterlyPbRatio',
+].join(',');
 
 const growth = (cur, prev) =>
   cur == null || prev == null || prev === 0 ? null : ((cur - prev) / Math.abs(prev)) * 100;
@@ -1037,18 +1046,164 @@ const yearApart = (a, b) => {
 };
 const r2 = v => (v == null || !Number.isFinite(v) ? null : Math.round(v * 100) / 100);
 
+/** Fetch annual, quarterly & trailing fundamentals directly from Yahoo query2 (no crumb). */
+async function fetchYahooTimeseries(symbol, yearsBack = 4.6) {
+  const nowSec = Math.floor(Date.now() / 1000);
+  const period1 = nowSec - Math.floor(yearsBack * 365 * 86400);
+  const hosts = ['query2.finance.yahoo.com', 'query1.finance.yahoo.com'];
+
+  let results = null;
+  for (let i = 0; i < hosts.length; i += 1) {
+    const url =
+      `https://${hosts[i]}/ws/fundamentals-timeseries/v1/finance/timeseries/` +
+      `${encodeURIComponent(symbol)}?type=${YF_TS_TYPES}&period1=${period1}&period2=${nowSec}`;
+    try {
+      const r = await fetch(url, {
+        headers: { 'User-Agent': YF_BROWSER_UA },
+        signal: AbortSignal.timeout(10000),
+      });
+      if (r.status === 404) return null;
+      if (!r.ok) throw new Error(`timeseries ${r.status}`);
+      const json = await r.json();
+      results = json?.timeseries?.result || null;
+      if (results) break;
+    } catch (e) {
+      if (i === hosts.length - 1) {
+        console.warn(`yahoo timeseries ${symbol}:`, e && e.message);
+      }
+    }
+  }
+  if (!Array.isArray(results) || !results.length) return null;
+
+  const buckets = { annual: new Map(), quarterly: new Map(), trailing: new Map() };
+  let finCurrency = '';
+
+  results.forEach(item => {
+    const fullType = item?.meta?.type?.[0];
+    if (!fullType) return;
+    const match = /^(annual|quarterly|trailing)(.+)$/.exec(fullType);
+    if (!match) return;
+    const [, freq, field] = match;
+    const entries = item[fullType];
+    if (!Array.isArray(entries)) return;
+    const map = buckets[freq];
+    entries.forEach(entry => {
+      if (!entry || !entry.asOfDate) return;
+      const val = num(entry.reportedValue);
+      if (val == null) return;
+      const at = Date.parse(`${entry.asOfDate}T00:00:00Z`);
+      if (Number.isNaN(at)) return;
+      if (entry.currencyCode && !/Ratio$/i.test(field)) {
+        finCurrency = String(entry.currencyCode).toUpperCase();
+      }
+      const row = map.get(entry.asOfDate) || { at, day: entry.asOfDate };
+      row[field] = val;
+      map.set(entry.asOfDate, row);
+    });
+  });
+
+  const toRows = map =>
+    [...map.values()]
+      .sort((x, y) => y.at - x.at)
+      .map(r => ({
+        at: r.at,
+        day: r.day,
+        revenue: num(r.OperatingRevenue),
+        income: num(r.NetIncomeCommonStockholders) ?? num(r.NetIncome),
+        assets: num(r.TotalAssets),
+        debt: num(r.TotalDebt),
+        equity: num(r.CommonStockEquity) ?? num(r.StockholdersEquity),
+        shares: num(r.OrdinarySharesNumber),
+        pe: num(r.PeRatio),
+        pb: num(r.PbRatio),
+        eps: null,
+      }));
+
+  const q = toRows(buckets.quarterly);
+  const a = toRows(buckets.annual);
+  const t = toRows(buckets.trailing);
+
+  // Derive split-adjusted EPS per period using that period's (or nearest) share count.
+  const sharePoints = [...q, ...a]
+    .filter(r => r.shares != null && r.shares > 0)
+    .sort((x, y) => y.at - x.at);
+  const sharesFor = at => {
+    if (!sharePoints.length) return null;
+    let best = sharePoints[0];
+    let bestDist = Math.abs(best.at - at);
+    for (let i = 1; i < sharePoints.length; i += 1) {
+      const dist = Math.abs(sharePoints[i].at - at);
+      if (dist < bestDist) {
+        best = sharePoints[i];
+        bestDist = dist;
+      }
+    }
+    return best.shares;
+  };
+  [q, a, t].forEach(list => {
+    list.forEach(r => {
+      if (r.income != null) {
+        const sh = r.shares > 0 ? r.shares : sharesFor(r.at);
+        if (sh > 0) r.eps = r.income / sh;
+      }
+    });
+  });
+
+  const latestShares = sharePoints[0] ? sharePoints[0].shares : null;
+  if (!q.length && !a.length && !t.length) return null;
+  return { q, a, t, finCurrency, latestShares };
+}
+
+/** Pick the newest non-null row across quarterly and annual series by date. */
+function latestOf(q, a, key) {
+  const rq = (q || []).find(x => x[key] != null) || null;
+  const ra = (a || []).find(x => x[key] != null) || null;
+  if (rq && ra) return rq.at >= ra.at ? rq : ra;
+  return rq || ra || null;
+}
+
+/** Detect pre-demerger / shell-company annual figures that are orders of magnitude below current quarters. */
+function isShellAnnual(q, a, key) {
+  const latestQ = (q || []).find(x => x[key] != null);
+  const latestA = (a || []).find(x => x[key] != null);
+  if (!latestQ || !latestA || latestQ.at <= latestA.at) return false;
+  return Math.abs(latestQ[key]) > 0 && Math.abs(latestA[key]) * 100 < Math.abs(latestQ[key]);
+}
+
+/** Latest trailing-12-month net income: Yahoo TTM, else 4Q sum, else latest annual. */
+function latestTtmIncome(q, a, t) {
+  const rt = (t || []).find(x => x.income != null);
+  const ra = (a || []).find(x => x.income != null);
+  if (rt && (!ra || rt.at >= ra.at)) return { value: rt.income, source: 'TTM (Yahoo)' };
+  if (
+    q.length >= 4 &&
+    q.slice(0, 4).every(x => x.income != null) &&
+    (q[0].at - q[3].at) / DAY_MS < 300
+  ) {
+    return { value: q.slice(0, 4).reduce((s, x) => s + x.income, 0), source: 'TTM (4Q sum)' };
+  }
+  if (ra && !isShellAnnual(q, a, 'income')) return { value: ra.income, source: 'Annual FY' };
+  return null;
+}
+
 /** Year-on-year growth of a flow (revenue, profit, EPS): TTM, else quarter, else annual. */
-function flowYoY(q, a, key) {
+function flowYoY(q, a, t, key) {
   const has = (list, n) => list.length >= n && list.slice(0, n).every(x => x[key] != null);
+  if (t && t.length >= 2 && t[0][key] != null) {
+    const prevT = t.find(x => x !== t[0] && x[key] != null && yearApart(t[0], x));
+    if (prevT) return { value: r2(growth(t[0][key], prevT[key])), basis: 'TTM', asOf: t[0].day };
+  }
   if (has(q, 8) && yearApart(q[0], q[4])) {
     const sum = (from, to) => q.slice(from, to).reduce((s, x) => s + x[key], 0);
     return { value: r2(growth(sum(0, 4), sum(4, 8))), basis: 'TTM', asOf: q[0].day };
   }
-  const prev = q[0] && q[0][key] != null && q.find(x => x !== q[0] && yearApart(q[0], x));
-  if (prev && prev[key] != null) {
-    return { value: r2(growth(q[0][key], prev[key])), basis: 'quarter', asOf: q[0].day };
+  const prevQ = q[0] && q[0][key] != null && q.find(x => x !== q[0] && yearApart(q[0], x));
+  if (prevQ && prevQ[key] != null) {
+    return { value: r2(growth(q[0][key], prevQ[key])), basis: 'quarter', asOf: q[0].day };
   }
-  if (has(a, 2)) return { value: r2(growth(a[0][key], a[1][key])), basis: 'year', asOf: a[0].day };
+  if (has(a, 2) && !isShellAnnual(q, a, key)) {
+    return { value: r2(growth(a[0][key], a[1][key])), basis: 'year', asOf: a[0].day };
+  }
   return null;
 }
 
@@ -1058,100 +1213,79 @@ function stockYoY(q, a, key) {
   if (prev && prev[key] != null) {
     return { value: r2(growth(q[0][key], prev[key])), basis: 'quarter', asOf: q[0].day };
   }
-  if (a.length >= 2 && a[0][key] != null && a[1][key] != null) {
+  if (a.length >= 2 && a[0][key] != null && a[1][key] != null && !isShellAnnual(q, a, key)) {
     return { value: r2(growth(a[0][key], a[1][key])), basis: 'year', asOf: a[0].day };
   }
   return null;
 }
 
-async function fetchRatingMetrics(symbol) {
+async function fetchRatingMetrics(symbol, liveQuote) {
   const now = Date.now();
-  const safe = p => p.catch(() => null);
-  const [qRows, aRows, qs] = await Promise.all([
-    safe(
-      yfRetry(() =>
-        yahooFinance.fundamentalsTimeSeries(
-          symbol,
-          { period1: new Date(now - 2.6 * 365 * DAY_MS), type: 'quarterly', module: 'all' },
-          YF_OPTS
-        )
-      )
-    ),
-    safe(
-      yfRetry(() =>
-        yahooFinance.fundamentalsTimeSeries(
-          symbol,
-          { period1: new Date(now - 4.5 * 365 * DAY_MS), type: 'annual', module: 'all' },
-          YF_OPTS
-        )
-      )
-    ),
-    safe(
-      yfRetry(() =>
-        yahooFinance.quoteSummary(
-          symbol,
-          { modules: ['financialData', 'summaryDetail', 'defaultKeyStatistics'] },
-          YF_OPTS
-        )
-      )
-    ),
+  const [ts, chartQuote] = await Promise.all([
+    fetchYahooTimeseries(symbol, 4.6),
+    liveQuote ? Promise.resolve(liveQuote) : fetchChartPrice(symbol).catch(() => null),
   ]);
-  const q = seriesByDate(qRows);
-  const a = seriesByDate(aRows);
-  const fin = (qs && qs.financialData) || {};
-  const sd = (qs && qs.summaryDetail) || {};
+  if (!ts) return null;
+  const { q, a, t, finCurrency, latestShares } = ts;
 
-  // Yearly net profit: last 4 quarters when they span about a year, else the last year.
-  const ttmIncome =
-    q.length >= 4 &&
-    q.slice(0, 4).every(x => x.income != null) &&
-    (q[0].at - q[3].at) / DAY_MS < 300
-      ? q.slice(0, 4).reduce((s, x) => s + x.income, 0)
-      : a[0] && a[0].income != null
-        ? a[0].income
-        : null;
-  const debt = num(fin.totalDebt) ?? q.find(x => x.debt != null)?.debt ?? a[0]?.debt ?? null;
-  const equity = q.find(x => x.equity != null)?.equity ?? a[0]?.equity ?? null;
+  const ttmInc = latestTtmIncome(q, a, t);
+  const ttmIncome = ttmInc ? ttmInc.value : null;
+  const debtRow = latestOf(q, a, 'debt');
+  const equityRow = latestOf(q, a, 'equity');
+  const debt = debtRow ? debtRow.debt : null;
+  const equity = equityRow ? equityRow.equity : null;
 
   let debtToProfit = null;
   if (debt != null && ttmIncome != null) {
     // Loss-making with debt can't pay it back from profit: mark as very high.
     debtToProfit = ttmIncome > 0 ? r2(debt / ttmIncome) : debt > 0 ? 999 : 0;
   }
-  const roeFin = num(fin.returnOnEquity);
-  const deFin = num(fin.debtToEquity);
+
+  // Live P/E from current price ÷ TTM EPS (FX-adjusted if needed), else latest reported P/E.
+  let peVal = null;
+  const quote = chartQuote || null;
+  const price = quote && quote.price > 0 ? quote.price : null;
+  const priceCurrency = String((quote && quote.currency) || '').toUpperCase();
+  if (price != null && ttmIncome != null && ttmIncome > 0 && latestShares > 0) {
+    let fxRate = 1;
+    if (finCurrency && priceCurrency && finCurrency !== priceCurrency) {
+      const fx = await fetchChartPrice(`${finCurrency}${priceCurrency}=X`).catch(() => null);
+      if (fx && fx.price > 0) fxRate = fx.price;
+      else fxRate = null;
+    }
+    if (fxRate != null) {
+      const ttmEps = (ttmIncome / latestShares) * fxRate;
+      if (ttmEps > 0) peVal = r2(price / ttmEps);
+    }
+  }
+  if (peVal == null) {
+    const peRow = latestOf(q, a, 'pe');
+    if (peRow && peRow.pe > 0) peVal = r2(peRow.pe);
+  }
+
   const out = {
-    revenueYoY: flowYoY(q, a, 'revenue'),
-    netProfitYoY: flowYoY(q, a, 'income'),
-    epsYoY: flowYoY(q, a, 'eps'),
+    revenueYoY: flowYoY(q, a, t, 'revenue'),
+    netProfitYoY: flowYoY(q, a, t, 'income'),
+    epsYoY: flowYoY(q, a, t, 'eps'),
     assetsYoY: stockYoY(q, a, 'assets'),
     debtToProfit: debtToProfit == null ? null : { value: debtToProfit },
-    roe:
-      roeFin != null
-        ? { value: r2(roeFin * 100) }
-        : ttmIncome != null && equity
-          ? { value: r2((ttmIncome / equity) * 100) }
-          : null,
-    pe: num(sd.trailingPE) != null ? { value: r2(num(sd.trailingPE)) } : null,
-    de:
-      deFin != null
-        ? { value: r2(deFin / 100) }
-        : debt != null && equity
-          ? { value: r2(debt / equity) }
-          : null,
+    roe: ttmIncome != null && equity > 0 ? { value: r2((ttmIncome / equity) * 100) } : null,
+    pe: peVal != null ? { value: peVal } : null,
+    de: debt != null && equity > 0 ? { value: r2(debt / equity) } : null,
   };
   Object.keys(out).forEach(k => {
     if (!out[k] || out[k].value == null) out[k] = null;
   });
   const found = Object.values(out).filter(Boolean).length;
-  return found ? { ...out, at: now } : null;
+  return found ? { ...out, at: now, v: RATINGS_VERSION } : null;
 }
 
 exports.stockRatings = onCall({ timeoutSeconds: 300, memory: '512MiB' }, async () => {
   const ref = db.doc(RATINGS_DOC);
   const now = Date.now();
-  const prices = await db.doc(PRICES_DOC).get();
-  const p = prices.exists ? prices.data() : {};
+  const pricesSnap = await db.doc(PRICES_DOC).get();
+  const p = pricesSnap.exists ? pricesSnap.data() : {};
+  const priceMap = p.prices || {};
   const symbols = [
     ...new Set([...Object.values(p.tradeKeys || {}), ...Object.values(p.companyKeys || {})]),
   ];
@@ -1162,7 +1296,7 @@ exports.stockRatings = onCall({ timeoutSeconds: 300, memory: '512MiB' }, async (
     const ratings = d.ratings || {};
     const stale = symbols.filter(s => {
       const r = ratings[s];
-      if (!r) return true;
+      if (!r || (r.v || 1) < RATINGS_VERSION) return true;
       return now - (r.at || 0) > (r.empty ? RATING_RETRY_MS : RATING_TTL_MS);
     });
     const locked = d.lockUntil > now;
@@ -1178,14 +1312,17 @@ exports.stockRatings = onCall({ timeoutSeconds: 300, memory: '512MiB' }, async (
     const worker = async () => {
       while (queue.length) {
         const s = queue.shift();
+        const liveQuote = priceMap[s] || null;
         let m = null;
         try {
-          m = await fetchRatingMetrics(s);
-          if (!m && s.endsWith('.NS')) m = await fetchRatingMetrics(s.replace(/\.NS$/, '.BO'));
+          m = await fetchRatingMetrics(s, liveQuote);
+          if (!m && s.endsWith('.NS')) {
+            m = await fetchRatingMetrics(s.replace(/\.NS$/, '.BO'), liveQuote);
+          }
         } catch (e) {
           console.warn('stockRatings', s, e && e.message);
         }
-        fresh[s] = m || { empty: true, at: Date.now() };
+        fresh[s] = m || { empty: true, at: Date.now(), v: RATINGS_VERSION };
       }
     };
     await Promise.all([worker(), worker(), worker(), worker()]);
@@ -1208,15 +1345,20 @@ exports.stockRatings = onCall({ timeoutSeconds: 300, memory: '512MiB' }, async (
  * stockGraham — daily Benjamin Graham valuation inputs for one stock, fetched
  * on-demand when its modal is opened and cached per IST calendar day.
  *
- * Returns EPS (TTM), Book Value Per Share (BVPS), expected 5Y annual growth
- * rate `g` (Yahoo analyst 5Y estimate, falling back to multi-year historical
- * EPS CAGR, capped at 0–20% by default while preserving `rawGrowthPct`), and
- * the market's AAA corporate bond yield `Y` (India for .NS/.BO/INR, US for
- * US/other markets). Anyone may call it (the /ati/stocks page is public);
- * `force: true` requires auth and obeys a 60s cooldown.
+ * Uses Yahoo's direct unauthenticated fundamentals-timeseries & chart APIs
+ * (avoiding yahoo-finance2 crumb/429 blocks on Cloud Functions) to compute:
+ *   - EPS (TTM), Book Value Per Share (BVPS)
+ *   - Expected 5Y annual growth rate `g` (multi-year historical EPS CAGR,
+ *     falling back to YoY EPS growth, capped at 0–20% by default while
+ *     preserving `rawGrowthPct`)
+ *   - Market AAA corporate bond yield `Y` (India for .NS/.BO/INR, US for
+ *     US/other markets)
+ * Anyone may call it (the /ati/stocks page is public); `force: true` requires
+ * auth and obeys a 60s cooldown.
  * ------------------------------------------------------------------------- */
 const GRAHAM_COL = 'stockGraham';
 const GRAHAM_YIELDS_DOC = 'stockGraham/_yields';
+const GRAHAM_VERSION = 2;
 const GRAHAM_EMPTY_RETRY_MS = 2 * 3600 * 1000;
 const GRAHAM_FORCE_COOLDOWN_MS = 60 * 1000;
 const GRAHAM_MAX_DEFAULT_G = 20;
@@ -1230,8 +1372,8 @@ async function fetchFredLatest(seriesId) {
   const url = `https://fred.stlouisfed.org/graph/fredgraph.csv?id=${encodeURIComponent(seriesId)}`;
   try {
     const r = await fetch(url, {
-      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; AnddhenStocks/1.0)' },
-      signal: AbortSignal.timeout(5000),
+      headers: { 'User-Agent': YF_BROWSER_UA },
+      signal: AbortSignal.timeout(3500),
     });
     if (!r.ok) return null;
     const text = await r.text();
@@ -1256,7 +1398,7 @@ async function getDailyBondYields(day, force) {
     const snap = await ref.get();
     if (snap.exists) {
       const d = snap.data();
-      if (d && d.day === day && d.US && d.IN) return d;
+      if (d && d.day === day && (d.v || 1) >= GRAHAM_VERSION && d.US && d.IN) return d;
     }
   }
 
@@ -1291,7 +1433,7 @@ async function getDailyBondYields(day, force) {
     };
   } else {
     us = {
-      value: 5.2,
+      value: 5.5,
       source: 'US AAA corporate fallback',
       asOf: day,
       fallback: true,
@@ -1301,21 +1443,21 @@ async function getDailyBondYields(day, force) {
   let india;
   if (in10y) {
     india = {
-      value: r2(in10y.value + 0.6),
-      source: 'India 10Y G-Sec + 0.60% AAA spread (FRED)',
+      value: r2(in10y.value + 0.65),
+      source: 'India 10Y G-Sec + 0.65% AAA spread (FRED)',
       asOf: in10y.asOf,
       fallback: false,
     };
   } else {
     india = {
-      value: 7.4,
-      source: 'India 10Y AAA benchmark fallback',
+      value: 7.9,
+      source: 'India 10Y AAA benchmark',
       asOf: day,
       fallback: true,
     };
   }
 
-  const out = { day, updatedAt: Date.now(), US: us, IN: india };
+  const out = { day, v: GRAHAM_VERSION, updatedAt: Date.now(), US: us, IN: india };
   await ref.set(out);
   return out;
 }
@@ -1341,63 +1483,20 @@ function historicalEpsCagr(annualSeries) {
 }
 
 async function fetchGrahamInputs(symbol) {
-  const now = Date.now();
-  const safe = p => p.catch(() => null);
-  const [qs, aRows, qRows, quoteObj] = await Promise.all([
-    safe(
-      yfRetry(() =>
-        yahooFinance.quoteSummary(
-          symbol,
-          {
-            modules: [
-              'defaultKeyStatistics',
-              'financialData',
-              'summaryDetail',
-              'earningsTrend',
-              'price',
-            ],
-          },
-          YF_OPTS
-        )
-      )
-    ),
-    safe(
-      yfRetry(() =>
-        yahooFinance.fundamentalsTimeSeries(
-          symbol,
-          { period1: new Date(now - 5.2 * 365 * DAY_MS), type: 'annual', module: 'all' },
-          YF_OPTS
-        )
-      )
-    ),
-    safe(
-      yfRetry(() =>
-        yahooFinance.fundamentalsTimeSeries(
-          symbol,
-          { period1: new Date(now - 1.5 * 365 * DAY_MS), type: 'quarterly', module: 'all' },
-          YF_OPTS
-        )
-      )
-    ),
-    safe(yfRetry(() => yahooFinance.quote(symbol, {}, YF_OPTS))),
+  const [ts, chartQuote] = await Promise.all([
+    fetchYahooTimeseries(symbol, 5.2),
+    fetchChartPrice(symbol).catch(() => null),
   ]);
+  if (!ts && !chartQuote) return null;
 
-  const ks = (qs && qs.defaultKeyStatistics) || {};
-  const fin = (qs && qs.financialData) || {};
-  const sd = (qs && qs.summaryDetail) || {};
-  const et = (qs && qs.earningsTrend) || {};
-  const priceMod = (qs && qs.price) || {};
-  const a = seriesByDate(aRows);
-  const q = seriesByDate(qRows);
+  const q = (ts && ts.q) || [];
+  const a = (ts && ts.a) || [];
+  const t = (ts && ts.t) || [];
+  const finCurrency = (ts && ts.finCurrency) || '';
+  const latestShares = (ts && ts.latestShares) || null;
 
-  const rawPriceCur = priceMod.currency || (quoteObj && quoteObj.currency) || '';
-  const isPence = rawPriceCur === 'GBp' || rawPriceCur === 'GBX';
-  const penceScale = isPence ? 0.01 : 1;
-  const currency = isPence ? 'GBP' : String(rawPriceCur).toUpperCase();
-  const finCurrency = String(fin.financialCurrency || '').toUpperCase();
-
-  let price = num(priceMod.regularMarketPrice) ?? num(quoteObj && quoteObj.regularMarketPrice);
-  if (price != null) price = r2(price * penceScale);
+  const currency = String((chartQuote && chartQuote.currency) || finCurrency || '').toUpperCase();
+  const price = chartQuote && chartQuote.price != null ? r2(chartQuote.price) : null;
 
   // Convert EPS & BVPS to the trading currency if Yahoo reports financials in another currency (e.g. ADRs).
   let fxRate = 1;
@@ -1410,71 +1509,36 @@ async function fetchGrahamInputs(symbol) {
     }
   }
 
-  // EPS (TTM preferred)
-  let eps = num(ks.trailingEps);
-  let epsSource = eps != null ? 'TTM (Yahoo)' : null;
-  if (eps == null) {
-    eps = num(quoteObj && quoteObj.epsTrailingTwelveMonths);
-    if (eps != null) epsSource = 'TTM (Yahoo)';
+  // EPS (TTM preferred): TTM Net Income ÷ Shares, else 4Q sum, else latest annual.
+  let eps = null;
+  let epsSource = null;
+  const ttmInc = latestTtmIncome(q, a, t);
+  if (ttmInc && latestShares > 0) {
+    eps = r2((ttmInc.value / latestShares) * fxRate);
+    epsSource = ttmInc.source;
   }
-  if (
-    eps == null &&
-    q.length >= 4 &&
-    q.slice(0, 4).every(x => x.eps != null) &&
-    (q[0].at - q[3].at) / DAY_MS < 300
-  ) {
-    eps = q.slice(0, 4).reduce((s, x) => s + x.eps, 0);
-    epsSource = 'TTM (4Q sum)';
-  }
-  if (eps == null && a[0] && a[0].eps != null) {
-    eps = a[0].eps;
-    epsSource = 'Annual FY';
-  }
-  if (eps != null) eps = r2(eps * fxRate);
 
-  // Book Value Per Share (BVPS)
-  let bvps = num(ks.bookValue);
-  let bvpsSource = bvps != null ? 'Yahoo' : null;
-  if (bvps == null) {
-    bvps = num(quoteObj && quoteObj.bookValue);
-    if (bvps != null) bvpsSource = 'Yahoo';
+  // Book Value Per Share (BVPS): newest Stockholders Equity ÷ Shares.
+  let bvps = null;
+  let bvpsSource = null;
+  const equityRow = latestOf(q, a, 'equity');
+  if (equityRow && equityRow.equity != null && latestShares > 0) {
+    bvps = r2((equityRow.equity / latestShares) * fxRate);
+    bvpsSource = 'Yahoo Balance Sheet';
   }
-  if (bvps == null) {
-    const equityRow = q.find(x => x.equity != null) || a.find(x => x.equity != null) || null;
-    const shares =
-      num(ks.sharesOutstanding) ??
-      num(quoteObj && quoteObj.sharesOutstanding) ??
-      q.find(x => x.shares != null)?.shares ??
-      a.find(x => x.shares != null)?.shares ??
-      null;
-    if (equityRow && equityRow.equity != null && shares > 0) {
-      bvps = equityRow.equity / shares;
-      bvpsSource = 'Equity ÷ Shares';
-    }
-  }
-  if (bvps != null) bvps = r2(bvps * fxRate);
 
-  // Expected annual growth rate g (%)
-  const trends = Array.isArray(et.trend) ? et.trend : [];
-  const t5y = trends.find(t => t && t.period === '+5y' && num(t.growth) != null);
-  const t1y = trends.find(t => t && t.period === '+1y' && num(t.growth) != null);
+  // Expected annual growth rate g (%): historical 2–4Y EPS CAGR, else YoY EPS growth.
   let rawGrowthPct = null;
   let growthSource = null;
-
-  if (t5y) {
-    rawGrowthPct = r2(num(t5y.growth) * 100);
-    growthSource = 'Analyst 5Y EPS est. (Yahoo)';
+  const cagr = !isShellAnnual(q, a, 'eps') ? historicalEpsCagr(a) : null;
+  if (cagr) {
+    rawGrowthPct = cagr.value;
+    growthSource = `Historical ${cagr.years}Y EPS CAGR`;
   } else {
-    const cagr = historicalEpsCagr(a);
-    if (cagr) {
-      rawGrowthPct = cagr.value;
-      growthSource = `Historical ${cagr.years}Y EPS CAGR`;
-    } else if (t1y) {
-      rawGrowthPct = r2(num(t1y.growth) * 100);
-      growthSource = 'Analyst 1Y EPS est. (Yahoo)';
-    } else if (num(fin.earningsGrowth) != null) {
-      rawGrowthPct = r2(num(fin.earningsGrowth) * 100);
-      growthSource = 'Earnings growth (Yahoo)';
+    const yoy = flowYoY(q, a, t, 'eps');
+    if (yoy && yoy.value != null) {
+      rawGrowthPct = yoy.value;
+      growthSource = `EPS YoY (${yoy.basis})`;
     }
   }
 
@@ -1485,8 +1549,12 @@ async function fetchGrahamInputs(symbol) {
     growthCapped = rawGrowthPct > GRAHAM_MAX_DEFAULT_G || rawGrowthPct < GRAHAM_MIN_DEFAULT_G;
   }
 
-  const trailingPE = r2(num(sd.trailingPE) ?? num(quoteObj && quoteObj.trailingPE));
-  const priceToBook = r2(num(ks.priceToBook) ?? num(quoteObj && quoteObj.priceToBook));
+  const peRow = latestOf(q, a, 'pe');
+  const pbRow = latestOf(q, a, 'pb');
+  const trailingPE =
+    price != null && eps > 0 ? r2(price / eps) : peRow && peRow.pe > 0 ? r2(peRow.pe) : null;
+  const priceToBook =
+    price != null && bvps > 0 ? r2(price / bvps) : pbRow && pbRow.pb > 0 ? r2(pbRow.pb) : null;
 
   const hasData = eps != null || bvps != null || growthPct != null;
   if (!hasData && price == null) return null;
@@ -1531,7 +1599,7 @@ exports.stockGraham = onCall({ timeoutSeconds: 60 }, async request => {
   const snap = await ref.get();
   const cached = snap.exists ? snap.data() : null;
 
-  if (cached && cached.day === day) {
+  if (cached && cached.day === day && (cached.v || 1) >= GRAHAM_VERSION) {
     if (force && now - (cached.fetchedAt || 0) < GRAHAM_FORCE_COOLDOWN_MS) {
       const wait = Math.ceil((GRAHAM_FORCE_COOLDOWN_MS - (now - cached.fetchedAt)) / 1000);
       return {
@@ -1560,6 +1628,7 @@ exports.stockGraham = onCall({ timeoutSeconds: 60 }, async request => {
   const bondYield = yields[market];
 
   const payload = {
+    v: GRAHAM_VERSION,
     symbol,
     usedSymbol,
     day,
