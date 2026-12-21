@@ -1914,3 +1914,149 @@
   max-width: 170px;
   margin-left: auto;
 }
+
+/* ---- Benjamin Graham valuation (modal) ---- */
+.graham-panel {
+  margin-bottom: 16px;
+}
+.graham-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-bottom: 12px;
+}
+.graham-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.graham-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 12px;
+}
+@media (max-width: 640px) {
+  .graham-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.graham-card {
+  border: 1px solid var(--s-line);
+  border-radius: 10px;
+  padding: 12px 14px;
+  background: var(--s-card);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.graham-card.gm-undervalued {
+  border-color: #bbf7d0;
+  background: linear-gradient(180deg, #f0fdf4 0%, var(--s-card) 55%);
+}
+.graham-card.gm-fair {
+  border-color: #fed7aa;
+  background: linear-gradient(180deg, #fff7ed 0%, var(--s-card) 55%);
+}
+.graham-card.gm-overvalued {
+  border-color: #fecaca;
+  background: linear-gradient(180deg, #fef2f2 0%, var(--s-card) 55%);
+}
+.graham-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.graham-card-title {
+  font-weight: 700;
+  font-size: 0.92rem;
+  color: var(--s-ink);
+}
+.graham-formula {
+  font-size: 0.76rem;
+  color: var(--s-muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+.graham-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.graham-badge.undervalued {
+  color: #15803d;
+  background: #dcfce7;
+}
+.graham-badge.fair {
+  color: #c2410c;
+  background: #ffedd5;
+}
+.graham-badge.overvalued {
+  color: #b91c1c;
+  background: #fee2e2;
+}
+.graham-badge.na {
+  color: var(--s-muted);
+  background: var(--s-soft);
+}
+.graham-value {
+  font-size: 1.5rem;
+  font-weight: 800;
+  line-height: 1.2;
+  color: var(--s-ink);
+}
+.graham-compare {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: 0.8rem;
+  color: var(--s-muted);
+}
+.graham-compare .up {
+  color: #15803d;
+}
+.graham-compare .down {
+  color: #b91c1c;
+}
+.graham-reason {
+  font-size: 0.8rem;
+  color: var(--s-muted);
+}
+.graham-breakdown {
+  font-size: 0.74rem;
+  color: var(--s-faint);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  word-break: break-word;
+}
+.graham-inputs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--s-line);
+}
+@media (max-width: 768px) {
+  .graham-inputs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 440px) {
+  .graham-inputs {
+    grid-template-columns: 1fr;
+  }
+}
+.graham-input-field .form-label {
+  font-weight: 600;
+  color: var(--s-ink);
+}
+.graham-hint {
+  font-size: 0.72rem;
+  color: var(--s-muted);
+  margin-top: 3px;
+  line-height: 1.3;
+}

@@ -464,9 +464,9 @@ service cloud.firestore {
       allow read: if true;
     }
 
-    // --- stockPrices: written and served only by the stockPrices Cloud
-    //     Function (Admin SDK); no direct client access, so nobody can plant
-    //     fake prices. Excluded from the catch-all below.
+    // --- stockPrices, stockRatings, stockGraham: written and served only by
+    //     their Cloud Functions (Admin SDK); no direct client access, so nobody
+    //     can plant fake prices or fundamentals. Excluded from the catch-all below.
 
     // --- Everything else (User, timesheetEntries and the Jira board handled
     //     above; exclude them here so their protections can't be bypassed via
@@ -474,15 +474,15 @@ service cloud.firestore {
     match /{col}/{docId} {
       allow read: if !(col in ['Status_updates', 'timesheetEntries', 'jiraTickets', 'jiraMeta', 'financeAnalyses',
                                'financePrefs', 'tradeAliases', 'tradeAliasOwners', 'tradeOwners',
-                               'trades', 'tradeVotes', 'tradeFollows', 'stockPrices',
-                               'stockWatchlist', 'companyLogs', 'tradeHoldings'])
+                               'trades', 'tradeVotes', 'tradeFollows', 'stockPrices', 'stockRatings',
+                               'stockGraham', 'stockWatchlist', 'companyLogs', 'tradeHoldings'])
         && signedIn();
       allow create, update, delete: if !(col in ['User', 'Status_updates', 'timesheetEntries', 'jiraTickets', 'jiraMeta',
                                                   'financeAnalyses', 'financePrefs',
                                                   'tradeAliases', 'tradeAliasOwners', 'tradeOwners',
                                                   'trades', 'tradeVotes', 'tradeFollows',
-                                                  'stockPrices', 'stockWatchlist', 'companyLogs',
-                                                  'tradeHoldings'])
+                                                  'stockPrices', 'stockRatings', 'stockGraham',
+                                                  'stockWatchlist', 'companyLogs', 'tradeHoldings'])
         && (adminWritable(col) ? isAdminish() : signedIn());
     }
   }

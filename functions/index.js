@@ -7,6 +7,7 @@
  *   setDefaultWords({ data })            -> { ok }   (admin-only)
  *   searchSymbols({ query })             -> { results }        (Yahoo Finance, NO key)
  *   stockMetrics({ ticker, parameters }) -> { values, history, sector } (Yahoo Finance, NO key)
+ *   stockGraham({ symbol, force })       -> { eps, bvps, growthPct, bondYield, ... } (daily Yahoo + FRED, NO key)
  *   websiteAnalytics({ project, days | startDate+endDate, filters, limit })
  *                                        -> { totals, previous, daily, previousDaily, breakdowns }
  *                                           (GA4 Data API, caller must hold the project)
@@ -1024,6 +1025,7 @@ function seriesByDate(rows) {
       assets: num(r.totalAssets),
       debt: num(r.totalDebt),
       equity: num(r.stockholdersEquity),
+      shares: num(r.ordinarySharesNumber) ?? num(r.shareIssued),
     }));
 }
 
@@ -1200,6 +1202,388 @@ exports.stockRatings = onCall({ timeoutSeconds: 300, memory: '512MiB' }, async (
     pending: Math.max(0, todo.stale - todo.batch.length),
     busy: todo.locked,
   };
+});
+
+/* ---------------------------------------------------------------------------
+ * stockGraham — daily Benjamin Graham valuation inputs for one stock, fetched
+ * on-demand when its modal is opened and cached per IST calendar day.
+ *
+ * Returns EPS (TTM), Book Value Per Share (BVPS), expected 5Y annual growth
+ * rate `g` (Yahoo analyst 5Y estimate, falling back to multi-year historical
+ * EPS CAGR, capped at 0–20% by default while preserving `rawGrowthPct`), and
+ * the market's AAA corporate bond yield `Y` (India for .NS/.BO/INR, US for
+ * US/other markets). Anyone may call it (the /ati/stocks page is public);
+ * `force: true` requires auth and obeys a 60s cooldown.
+ * ------------------------------------------------------------------------- */
+const GRAHAM_COL = 'stockGraham';
+const GRAHAM_YIELDS_DOC = 'stockGraham/_yields';
+const GRAHAM_EMPTY_RETRY_MS = 2 * 3600 * 1000;
+const GRAHAM_FORCE_COOLDOWN_MS = 60 * 1000;
+const GRAHAM_MAX_DEFAULT_G = 20;
+const GRAHAM_MIN_DEFAULT_G = 0;
+
+const istDayOf = ms => new Date(ms + IST_MS).toISOString().slice(0, 10);
+const r4 = v => (v == null || !Number.isFinite(v) ? null : Math.round(v * 10000) / 10000);
+
+/** Fetch the latest non-missing observation from a public FRED CSV series. */
+async function fetchFredLatest(seriesId) {
+  const url = `https://fred.stlouisfed.org/graph/fredgraph.csv?id=${encodeURIComponent(seriesId)}`;
+  try {
+    const r = await fetch(url, {
+      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; AnddhenStocks/1.0)' },
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!r.ok) return null;
+    const text = await r.text();
+    const lines = text.trim().split(/\r?\n/);
+    for (let i = lines.length - 1; i >= 1; i -= 1) {
+      const [date, rawVal] = lines[i].split(',');
+      const val = Number(rawVal);
+      if (date && Number.isFinite(val) && val > 0.2 && val < 25) {
+        return { value: val, asOf: date.trim() };
+      }
+    }
+  } catch (e) {
+    console.warn(`stockGraham FRED ${seriesId}:`, e && e.message);
+  }
+  return null;
+}
+
+/** Daily market bond yields (Y in Graham's revised formula), cached once/day. */
+async function getDailyBondYields(day, force) {
+  const ref = db.doc(GRAHAM_YIELDS_DOC);
+  if (!force) {
+    const snap = await ref.get();
+    if (snap.exists) {
+      const d = snap.data();
+      if (d && d.day === day && d.US && d.IN) return d;
+    }
+  }
+
+  const [usDaily, usMonthly, tnx, in10y] = await Promise.all([
+    fetchFredLatest('DAAA'),
+    fetchFredLatest('AAA'),
+    fetchChartPrice('^TNX').catch(() => null),
+    fetchFredLatest('INDIRLTLT01STM'),
+  ]);
+
+  let us;
+  if (usDaily) {
+    us = {
+      value: r2(usDaily.value),
+      source: "Moody's AAA corporate (FRED DAAA)",
+      asOf: usDaily.asOf,
+      fallback: false,
+    };
+  } else if (usMonthly) {
+    us = {
+      value: r2(usMonthly.value),
+      source: "Moody's AAA corporate (FRED AAA)",
+      asOf: usMonthly.asOf,
+      fallback: false,
+    };
+  } else if (tnx && tnx.price > 0.2 && tnx.price < 20) {
+    us = {
+      value: r2(tnx.price + 0.85),
+      source: 'US 10Y Treasury + 0.85% AAA spread (Yahoo ^TNX)',
+      asOf: day,
+      fallback: false,
+    };
+  } else {
+    us = {
+      value: 5.2,
+      source: 'US AAA corporate fallback',
+      asOf: day,
+      fallback: true,
+    };
+  }
+
+  let india;
+  if (in10y) {
+    india = {
+      value: r2(in10y.value + 0.6),
+      source: 'India 10Y G-Sec + 0.60% AAA spread (FRED)',
+      asOf: in10y.asOf,
+      fallback: false,
+    };
+  } else {
+    india = {
+      value: 7.4,
+      source: 'India 10Y AAA benchmark fallback',
+      asOf: day,
+      fallback: true,
+    };
+  }
+
+  const out = { day, updatedAt: Date.now(), US: us, IN: india };
+  await ref.set(out);
+  return out;
+}
+
+/** Historical annual EPS CAGR (2–4 year span when both endpoints are positive). */
+function historicalEpsCagr(annualSeries) {
+  const valid = (annualSeries || []).filter(r => r.eps != null);
+  if (valid.length < 2) return null;
+  const newest = valid[0];
+  if (newest.eps <= 0) return null;
+  // Prefer the longest span up to 4 years with positive starting EPS.
+  for (let i = Math.min(valid.length - 1, 4); i >= 1; i -= 1) {
+    const oldest = valid[i];
+    const years = (newest.at - oldest.at) / (365.25 * DAY_MS);
+    if (oldest.eps > 0 && years >= 1.75) {
+      const cagr = (Math.pow(newest.eps / oldest.eps, 1 / years) - 1) * 100;
+      if (Number.isFinite(cagr)) {
+        return { value: r2(cagr), years: Math.round(years) };
+      }
+    }
+  }
+  return null;
+}
+
+async function fetchGrahamInputs(symbol) {
+  const now = Date.now();
+  const safe = p => p.catch(() => null);
+  const [qs, aRows, qRows, quoteObj] = await Promise.all([
+    safe(
+      yfRetry(() =>
+        yahooFinance.quoteSummary(
+          symbol,
+          {
+            modules: [
+              'defaultKeyStatistics',
+              'financialData',
+              'summaryDetail',
+              'earningsTrend',
+              'price',
+            ],
+          },
+          YF_OPTS
+        )
+      )
+    ),
+    safe(
+      yfRetry(() =>
+        yahooFinance.fundamentalsTimeSeries(
+          symbol,
+          { period1: new Date(now - 5.2 * 365 * DAY_MS), type: 'annual', module: 'all' },
+          YF_OPTS
+        )
+      )
+    ),
+    safe(
+      yfRetry(() =>
+        yahooFinance.fundamentalsTimeSeries(
+          symbol,
+          { period1: new Date(now - 1.5 * 365 * DAY_MS), type: 'quarterly', module: 'all' },
+          YF_OPTS
+        )
+      )
+    ),
+    safe(yfRetry(() => yahooFinance.quote(symbol, {}, YF_OPTS))),
+  ]);
+
+  const ks = (qs && qs.defaultKeyStatistics) || {};
+  const fin = (qs && qs.financialData) || {};
+  const sd = (qs && qs.summaryDetail) || {};
+  const et = (qs && qs.earningsTrend) || {};
+  const priceMod = (qs && qs.price) || {};
+  const a = seriesByDate(aRows);
+  const q = seriesByDate(qRows);
+
+  const rawPriceCur = priceMod.currency || (quoteObj && quoteObj.currency) || '';
+  const isPence = rawPriceCur === 'GBp' || rawPriceCur === 'GBX';
+  const penceScale = isPence ? 0.01 : 1;
+  const currency = isPence ? 'GBP' : String(rawPriceCur).toUpperCase();
+  const finCurrency = String(fin.financialCurrency || '').toUpperCase();
+
+  let price = num(priceMod.regularMarketPrice) ?? num(quoteObj && quoteObj.regularMarketPrice);
+  if (price != null) price = r2(price * penceScale);
+
+  // Convert EPS & BVPS to the trading currency if Yahoo reports financials in another currency (e.g. ADRs).
+  let fxRate = 1;
+  let fxConverted = null;
+  if (finCurrency && currency && finCurrency !== currency) {
+    const fx = await fetchChartPrice(`${finCurrency}${currency}=X`).catch(() => null);
+    if (fx && fx.price > 0) {
+      fxRate = fx.price;
+      fxConverted = { from: finCurrency, to: currency, rate: r4(fxRate) };
+    }
+  }
+
+  // EPS (TTM preferred)
+  let eps = num(ks.trailingEps);
+  let epsSource = eps != null ? 'TTM (Yahoo)' : null;
+  if (eps == null) {
+    eps = num(quoteObj && quoteObj.epsTrailingTwelveMonths);
+    if (eps != null) epsSource = 'TTM (Yahoo)';
+  }
+  if (
+    eps == null &&
+    q.length >= 4 &&
+    q.slice(0, 4).every(x => x.eps != null) &&
+    (q[0].at - q[3].at) / DAY_MS < 300
+  ) {
+    eps = q.slice(0, 4).reduce((s, x) => s + x.eps, 0);
+    epsSource = 'TTM (4Q sum)';
+  }
+  if (eps == null && a[0] && a[0].eps != null) {
+    eps = a[0].eps;
+    epsSource = 'Annual FY';
+  }
+  if (eps != null) eps = r2(eps * fxRate);
+
+  // Book Value Per Share (BVPS)
+  let bvps = num(ks.bookValue);
+  let bvpsSource = bvps != null ? 'Yahoo' : null;
+  if (bvps == null) {
+    bvps = num(quoteObj && quoteObj.bookValue);
+    if (bvps != null) bvpsSource = 'Yahoo';
+  }
+  if (bvps == null) {
+    const equityRow = q.find(x => x.equity != null) || a.find(x => x.equity != null) || null;
+    const shares =
+      num(ks.sharesOutstanding) ??
+      num(quoteObj && quoteObj.sharesOutstanding) ??
+      q.find(x => x.shares != null)?.shares ??
+      a.find(x => x.shares != null)?.shares ??
+      null;
+    if (equityRow && equityRow.equity != null && shares > 0) {
+      bvps = equityRow.equity / shares;
+      bvpsSource = 'Equity ÷ Shares';
+    }
+  }
+  if (bvps != null) bvps = r2(bvps * fxRate);
+
+  // Expected annual growth rate g (%)
+  const trends = Array.isArray(et.trend) ? et.trend : [];
+  const t5y = trends.find(t => t && t.period === '+5y' && num(t.growth) != null);
+  const t1y = trends.find(t => t && t.period === '+1y' && num(t.growth) != null);
+  let rawGrowthPct = null;
+  let growthSource = null;
+
+  if (t5y) {
+    rawGrowthPct = r2(num(t5y.growth) * 100);
+    growthSource = 'Analyst 5Y EPS est. (Yahoo)';
+  } else {
+    const cagr = historicalEpsCagr(a);
+    if (cagr) {
+      rawGrowthPct = cagr.value;
+      growthSource = `Historical ${cagr.years}Y EPS CAGR`;
+    } else if (t1y) {
+      rawGrowthPct = r2(num(t1y.growth) * 100);
+      growthSource = 'Analyst 1Y EPS est. (Yahoo)';
+    } else if (num(fin.earningsGrowth) != null) {
+      rawGrowthPct = r2(num(fin.earningsGrowth) * 100);
+      growthSource = 'Earnings growth (Yahoo)';
+    }
+  }
+
+  let growthPct = null;
+  let growthCapped = false;
+  if (rawGrowthPct != null) {
+    growthPct = r2(Math.min(GRAHAM_MAX_DEFAULT_G, Math.max(GRAHAM_MIN_DEFAULT_G, rawGrowthPct)));
+    growthCapped = rawGrowthPct > GRAHAM_MAX_DEFAULT_G || rawGrowthPct < GRAHAM_MIN_DEFAULT_G;
+  }
+
+  const trailingPE = r2(num(sd.trailingPE) ?? num(quoteObj && quoteObj.trailingPE));
+  const priceToBook = r2(num(ks.priceToBook) ?? num(quoteObj && quoteObj.priceToBook));
+
+  const hasData = eps != null || bvps != null || growthPct != null;
+  if (!hasData && price == null) return null;
+
+  return {
+    usedSymbol: symbol,
+    currency,
+    price,
+    eps,
+    epsSource,
+    bvps,
+    bvpsSource,
+    growthPct,
+    rawGrowthPct,
+    growthCapped,
+    growthSource,
+    trailingPE,
+    priceToBook,
+    fxConverted,
+    empty: !hasData,
+  };
+}
+
+exports.stockGraham = onCall({ timeoutSeconds: 60 }, async request => {
+  const symbol = String(request.data?.symbol || '')
+    .trim()
+    .toUpperCase();
+  const force = request.data?.force === true;
+  if (
+    !symbol ||
+    symbol.startsWith('_') ||
+    symbol.includes('/') ||
+    !/^[A-Z0-9.^=-]{1,24}$/.test(symbol)
+  ) {
+    throw new HttpsError('invalid-argument', 'A valid ticker symbol is required.');
+  }
+  if (force) requireAuth(request);
+
+  const now = Date.now();
+  const day = istDayOf(now);
+  const ref = db.doc(`${GRAHAM_COL}/${symbol}`);
+  const snap = await ref.get();
+  const cached = snap.exists ? snap.data() : null;
+
+  if (cached && cached.day === day) {
+    if (force && now - (cached.fetchedAt || 0) < GRAHAM_FORCE_COOLDOWN_MS) {
+      const wait = Math.ceil((GRAHAM_FORCE_COOLDOWN_MS - (now - cached.fetchedAt)) / 1000);
+      return {
+        ...cached,
+        cached: true,
+        note: `Already refreshed moments ago. Try again in ${wait}s.`,
+      };
+    }
+    const staleEmpty = cached.empty && now - (cached.fetchedAt || 0) > GRAHAM_EMPTY_RETRY_MS;
+    if (!force && !staleEmpty) {
+      return { ...cached, cached: true };
+    }
+  }
+
+  const yields = await getDailyBondYields(day, force);
+  let data = await fetchGrahamInputs(symbol);
+  if ((!data || data.empty) && symbol.endsWith('.NS')) {
+    const bse = await fetchGrahamInputs(symbol.replace(/\.NS$/, '.BO'));
+    if (bse && (!data || !bse.empty)) data = bse;
+  }
+
+  const usedSymbol = (data && data.usedSymbol) || symbol;
+  const currency = (data && data.currency) || '';
+  const isIndia = usedSymbol.endsWith('.NS') || usedSymbol.endsWith('.BO') || currency === 'INR';
+  const market = isIndia ? 'IN' : 'US';
+  const bondYield = yields[market];
+
+  const payload = {
+    symbol,
+    usedSymbol,
+    day,
+    fetchedAt: now,
+    market,
+    bondYield,
+    currency,
+    price: data ? data.price : null,
+    eps: data ? data.eps : null,
+    epsSource: data ? data.epsSource : null,
+    bvps: data ? data.bvps : null,
+    bvpsSource: data ? data.bvpsSource : null,
+    growthPct: data ? data.growthPct : null,
+    rawGrowthPct: data ? data.rawGrowthPct : null,
+    growthCapped: data ? data.growthCapped : false,
+    growthSource: data ? data.growthSource : null,
+    trailingPE: data ? data.trailingPE : null,
+    priceToBook: data ? data.priceToBook : null,
+    fxConverted: data ? data.fxConverted : null,
+    empty: !data || data.empty,
+  };
+
+  await ref.set(payload);
+  return { ...payload, cached: false };
 });
 
 /* ---------------------------------------------------------------------------
