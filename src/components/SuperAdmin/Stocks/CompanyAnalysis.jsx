@@ -16,6 +16,7 @@ import { useAuth } from 'src/hooks/useAuth';
 import LtpBar from './LtpBar';
 import { useRatings, rateStock } from 'src/services/stocks/ratings';
 import { RatingBreakdown } from './Rating';
+import GrahamPanel from './GrahamPanel';
 import {
   CompanyTimeline,
   buildJournalStocks,
@@ -281,6 +282,40 @@ const CompanyAnalysis = ({
       ? rateStock(ratingSymbol ? ratings[ratingSymbol] : null, parameters, ratingSector)
       : null;
 
+  // Yahoo symbol for Benjamin Graham valuation (works even before stockPrices refreshes).
+  const grahamSymbol = useMemo(() => {
+    if (ratingSymbol) {
+      if (!ratingSymbol.includes('.') && !ratingSymbol.includes('-')) {
+        if (journalStock?.market === 'IN') return `${ratingSymbol}.NS`;
+        const ex = String(company?.exchange || '').toUpperCase();
+        if (ex === 'NSE') return `${ratingSymbol}.NS`;
+        if (ex === 'BSE') return `${ratingSymbol}.BO`;
+      }
+      return ratingSymbol;
+    }
+    if (company?.ticker) {
+      const t = String(company.ticker).trim().toUpperCase();
+      if (!t) return null;
+      if (t.includes('.')) return t;
+      const ex = String(company.exchange || '').toUpperCase();
+      if (ex === 'NSE') return `${t}.NS`;
+      if (ex === 'BSE') return `${t}.BO`;
+      return t;
+    }
+    if (journalStock?.ticker) {
+      const t = String(journalStock.ticker).trim().toUpperCase();
+      if (!t) return null;
+      if (t.includes('.') || t.includes('-')) return t;
+      return journalStock.market === 'IN' ? `${t}.NS` : t;
+    }
+    return null;
+  }, [ratingSymbol, company, journalStock]);
+
+  const activeQuote =
+    quote ||
+    (ratingSymbol ? live.prices?.[ratingSymbol] || null : null) ||
+    (grahamSymbol ? live.prices?.[grahamSymbol] || null : null);
+
   const title = target?.add && !company ? 'Add company' : shownCompany?.name || 'Company';
 
   return (
@@ -456,6 +491,14 @@ const CompanyAnalysis = ({
         )}
         {msg && <div className={`alert alert-${msg.type} py-2 mb-3`}>{msg.text}</div>}
         {rating && <RatingBreakdown result={rating} loading={ratingsLoading} />}
+        {shownCompany && !(target?.add && !company) && (
+          <GrahamPanel
+            symbol={grahamSymbol}
+            quote={activeQuote}
+            fallbackCurrency={journalStock?.currency || ''}
+            canRefresh={!!user}
+          />
+        )}
         {company && (
           <div className="ca-logs">
             <h6 className="stk-card-title mb-1">Logs</h6>
