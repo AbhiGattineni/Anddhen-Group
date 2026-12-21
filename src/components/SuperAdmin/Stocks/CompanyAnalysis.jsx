@@ -216,33 +216,6 @@ const CompanyAnalysis = ({
     if (addWatch && saved.ticker) await watchCompany(saved);
   };
 
-  // A stock from the Trade Journal: open it, adding it as a company if needed.
-  const handlePickJournalStock = async stock => {
-    const existing = linkedCompany(stock);
-    if (existing) {
-      setCompanyId(existing.id);
-      return;
-    }
-    const symbol = journalSymbol(live, stock);
-    const exchange =
-      stock.market === 'IN' ? (symbol.endsWith('.BO') ? 'BSE' : 'NSE') : stock.market || '';
-    const tradeSector = (trades || []).find(
-      t => String(t.ticker || '').toUpperCase() === stock.ticker && t.sector
-    )?.sector;
-    try {
-      const saved = await saveCompany({
-        name: stock.name || stock.ticker,
-        ticker: symbol,
-        exchange,
-        sector: sectorOf(tradeSector),
-      });
-      await onCompaniesChange();
-      setCompanyId(saved.id);
-    } catch (e) {
-      setMsg({ type: 'danger', text: `Could not add ${stock.ticker}: ${e.message || e}` });
-    }
-  };
-
   // Open on whatever was clicked.
   useEffect(() => {
     setMsg(null);
@@ -471,22 +444,6 @@ const CompanyAnalysis = ({
                 {watching ? 'Adding…' : "Add to watchlist at today's price"}
               </button>
             )}
-          </div>
-        )}
-        {canEdit && journalStock && !company && (
-          <div className="ca-panel d-flex flex-wrap gap-2 align-items-center justify-content-between">
-            <span className="small text-muted">
-              Only in logged trades so far. Track it as a company to set its sector and add logs.
-            </span>
-            <button
-              type="button"
-              className="btn btn-sm stk-btn"
-              disabled={!user}
-              onClick={() => handlePickJournalStock(journalStock)}
-            >
-              <i className="bi bi-plus-lg me-1" />
-              Track company
-            </button>
           </div>
         )}
         {msg && <div className={`alert alert-${msg.type} py-2 mb-3`}>{msg.text}</div>}
