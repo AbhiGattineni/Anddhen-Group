@@ -322,7 +322,7 @@ function AddConsultantForm() {
       });
     } catch (e) {
       if (e instanceof z.ZodError) {
-        const formattedErrors = e.errors.reduce((acc, error) => {
+        const formattedErrors = e.issues.reduce((acc, error) => {
           acc[error.path[0]] = error.message;
           return acc;
         }, {});
