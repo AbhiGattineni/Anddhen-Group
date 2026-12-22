@@ -370,10 +370,12 @@ export default function PerformanceTable({ companies, parameters, onOpenCompany,
   // Anddhen rating (0–10) from the stock's fundamentals and the Parameters' rules.
   const rows = useMemo(
     () =>
-      baseRows.map(r => ({
-        ...r,
-        rating: r.symbol ? rateStock(ratings[r.symbol], parameters, r.sector).score : null,
-      })),
+      baseRows.map(r => {
+        const info = r.symbol
+          ? rateStock(ratings[r.symbol], parameters, r.sector)
+          : { score: null, reason: 'No ticker symbol resolved for this stock.' };
+        return { ...r, rating: info.score, ratingReason: info.reason };
+      }),
     [baseRows, ratings, parameters]
   );
 
@@ -459,7 +461,7 @@ export default function PerformanceTable({ companies, parameters, onOpenCompany,
       case 'rating':
         return (
           <td className="text-end">
-            <RatingBadge score={r.rating} />
+            <RatingBadge score={r.rating} reason={r.ratingReason} />
           </td>
         );
       case 'sector':

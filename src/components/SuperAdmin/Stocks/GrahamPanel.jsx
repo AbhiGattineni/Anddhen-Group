@@ -99,7 +99,7 @@ FormulaCard.propTypes = {
  * Auto-fills daily figures from Yahoo Finance + market bond yields, paired
  * with live LTP, with editable what-if overrides.
  */
-export default function GrahamPanel({ symbol, quote, fallbackCurrency, canRefresh }) {
+export default function GrahamPanel({ symbol, quote, fallbackCurrency, sector, canRefresh }) {
   const { data, loading, error, refresh } = useGrahamData(symbol);
 
   const [epsInput, setEpsInput] = useState('');
@@ -161,6 +161,12 @@ export default function GrahamPanel({ symbol, quote, fallbackCurrency, canRefres
       ? `${fmtInputNum(epsInput)} × (8.5 + 2 × ${fmtInputNum(growthInput)}) × 4.4 ÷ ${fmtInputNum(yieldInput)}`
       : '';
 
+  const missingReason = !loading
+    ? /etf|fund/i.test(String(sector || '')) && (!data || data.empty)
+      ? "ETF / fund — company financial statements don't apply."
+      : data?.reason?.text || null
+    : null;
+
   const subtitle = loading
     ? "Loading today's fundamentals & bond yield…"
     : data?.day
@@ -202,6 +208,12 @@ export default function GrahamPanel({ symbol, quote, fallbackCurrency, canRefres
 
       {error && <div className="small text-danger mb-2">{error}</div>}
       {!error && data?.note && <div className="small text-muted mb-2">{data.note}</div>}
+      {!error && missingReason && (
+        <div className="stk-reason-note">
+          <i className="bi bi-info-circle me-2" />
+          <span>{missingReason}</span>
+        </div>
+      )}
 
       <div className="graham-grid">
         <FormulaCard
@@ -323,5 +335,6 @@ GrahamPanel.propTypes = {
     changePct: PropTypes.number,
   }),
   fallbackCurrency: PropTypes.string,
+  sector: PropTypes.string,
   canRefresh: PropTypes.bool,
 };

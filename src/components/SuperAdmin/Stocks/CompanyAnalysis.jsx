@@ -453,6 +453,7 @@ const CompanyAnalysis = ({
             symbol={grahamSymbol}
             quote={activeQuote}
             fallbackCurrency={journalStock?.currency || ''}
+            sector={ratingSector}
             canRefresh={!!user}
           />
         )}

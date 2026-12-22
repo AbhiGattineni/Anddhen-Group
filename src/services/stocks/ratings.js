@@ -84,6 +84,7 @@ export const DEFAULT_RULES = {
 
 const BANK_SKIP = new Set(['debt', 'debtToEquity']);
 const isBank = sector => /bank|financ/i.test(String(sector || ''));
+const isEtf = sector => /etf|fund/i.test(String(sector || ''));
 const numOr = (v, d) => (v === '' || v == null || Number.isNaN(Number(v)) ? d : Number(v));
 
 /** A parameter's rating rule (its own fields, else the built-in default), or null. */
@@ -133,7 +134,8 @@ export function valueText(p, rule, m) {
 
 /**
  * Score one stock. Returns { score (0–10, or null with too little data),
- * points, counted, checks: [{ param, rule, metric, status, points, why }] }.
+ * points, counted, checks: [{ param, rule, metric, status, points, why }],
+ * reason (human-readable explanation when score is null) }.
  */
 export function rateStock(metrics, parameters, sector) {
   const bank = isBank(sector);
@@ -156,7 +158,8 @@ export function rateStock(metrics, parameters, sector) {
       return;
     }
     if (!metric || metric.value == null) {
-      checks.push({ param: p, rule, metric: null, status: 'na', points: null, why: 'No data yet' });
+      const naWhy = p.key === 'peRatio' && metrics?.peReason ? metrics.peReason : 'No data yet';
+      checks.push({ param: p, rule, metric: null, status: 'na', points: null, why: naWhy });
       return;
     }
     const v = metric.value;
@@ -183,7 +186,21 @@ export function rateStock(metrics, parameters, sector) {
   });
   // Too little data to be fair: no score.
   const score = counted >= 4 ? Math.round((points / counted) * 100) / 10 : null;
-  return { score, points, counted, checks };
+  let reason = null;
+  if (score == null) {
+    if (isEtf(sector)) {
+      reason = "ETF / fund — company financial statements don't apply.";
+    } else if (metrics?.reason?.text) {
+      reason = metrics.reason.text;
+    } else if (!metrics) {
+      reason = 'No Yahoo Finance data loaded for this ticker yet.';
+    } else if (counted > 0) {
+      reason = `Only ${counted} of ${checks.length} parameters available on Yahoo Finance (needs at least 4).`;
+    } else {
+      reason = 'Yahoo Finance has no financial statements for this stock yet.';
+    }
+  }
+  return { score, points, counted, checks, reason };
 }
 
 /** 'good' (≥ 7), 'okay' (≥ 4) or 'bad'. */
