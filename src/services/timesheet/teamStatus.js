@@ -46,6 +46,7 @@ function normalize(snap) {
     description: r.description || '',
     tickets: Array.isArray(r.tickets) ? r.tickets : [],
     ticketLink: r.ticket_link || '',
+    atiTrades: Array.isArray(r.atiTrades) ? r.atiTrades : [],
   };
 }
 

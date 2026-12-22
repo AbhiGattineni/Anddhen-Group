@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import PropTypes from 'prop-types';
 import { Modal } from 'react-bootstrap';
 import { saveCompany } from 'src/services/stocks/stocks';
-import { callFunction } from 'src/services/connector/functions';
+import { searchCompaniesDbFirst, clearCompanySearchCache } from 'src/services/stocks/companySearch';
 import { useLivePrices, priceForCompany } from 'src/services/stocks/livePrices';
 import { subscribeTrades, getMyAlias } from 'src/services/stocks/tradeJournal';
 import { subscribeWatchlist, addToWatchlist } from 'src/services/stocks/watchlist';
@@ -179,7 +179,7 @@ const CompanyAnalysis = ({
     }
   };
 
-  // ---- Add a company (with ticker search)
+  // ---- Add a company (DB-first, then Yahoo Finance API)
   const [showAdd, setShowAdd] = useState(false);
   const [newCompany, setNewCompany] = useState(BLANK);
   const [addWatch, setAddWatch] = useState(true);
@@ -192,23 +192,28 @@ const CompanyAnalysis = ({
       setResults([]);
       return undefined;
     }
+    let alive = true;
     setSearching(true);
     const t = setTimeout(async () => {
       try {
-        const res = await callFunction('searchSymbols', { query: q });
-        setResults(res.results || []);
+        const res = await searchCompaniesDbFirst(q, { companies, forceApi: true });
+        if (alive) setResults(res.results || []);
       } catch (e) {
-        setResults([]);
+        if (alive) setResults([]);
       } finally {
-        setSearching(false);
+        if (alive) setSearching(false);
       }
-    }, 450);
-    return () => clearTimeout(t);
-  }, [search]);
+    }, 350);
+    return () => {
+      alive = false;
+      clearTimeout(t);
+    };
+  }, [search, companies]);
 
   const handleAddCompany = async () => {
     if (!newCompany.name.trim()) return;
     const saved = await saveCompany({ ...newCompany, name: newCompany.name.trim() });
+    clearCompanySearchCache();
     setShowAdd(false);
     setNewCompany(BLANK);
     await onCompaniesChange();

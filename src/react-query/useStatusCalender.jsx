@@ -1,15 +1,19 @@
 import { useQuery } from 'react-query';
 import connector from '../services/connector';
+import { formatAtiTradesSummary } from '../services/stocks/atiPayout';
 
 /**
  * Rows from Firestore can carry values the status views can't render as text:
- * Timestamps (createdAt/updatedAt) and the list of tickets worked on. Drop the
- * timestamps and show tickets as "AG-3 · Fix login, AG-7 · …".
+ * Timestamps (createdAt/updatedAt), tickets worked on, and ATI trades. Drop
+ * timestamps and raw arrays, showing readable summaries for StatusTable.
  */
-const normalizeRow = ({ createdAt, updatedAt, tickets, ...row }) => ({
+const normalizeRow = ({ createdAt, updatedAt, tickets, atiTrades, ...row }) => ({
   ...row,
   ...(Array.isArray(tickets) && tickets.length
     ? { tickets: tickets.map(t => `${t.key} · ${t.title}`).join(', ') }
+    : {}),
+  ...(Array.isArray(atiTrades) && atiTrades.length
+    ? { trades: formatAtiTradesSummary(atiTrades) }
     : {}),
 });
 
@@ -24,7 +28,19 @@ export const useStatusCalendar = firebaseId => {
       const data = await connector.byField('statusUpdates', 'user_id', firebaseId);
       if (!Array.isArray(data)) return data;
       const rows = data.map(normalizeRow);
-      return { user_name: rows.find(r => r.user_name)?.user_name || '', status_updates: rows };
+      const atiTrades = [];
+      data.forEach(d => {
+        if (Array.isArray(d.atiTrades)) {
+          d.atiTrades.forEach(t => {
+            atiTrades.push({ ...t, tradeDate: t.tradeDate || d.date || '' });
+          });
+        }
+      });
+      return {
+        user_name: rows.find(r => r.user_name)?.user_name || '',
+        status_updates: rows,
+        ati_trades: atiTrades,
+      };
     },
     {
       enabled: !!firebaseId, // API will only be called if firebaseId is truthy

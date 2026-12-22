@@ -1,7 +1,16 @@
 /* Timesheet — app design system (blue #3b82f6 / cyan #06b6d4 / indigo #6366f1). */
 
 .tsh-wrap {
-  padding: 8px 4px 40px;
+  padding: 12px 4px 48px;
+  max-width: 1280px;
+}
+.tsh-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 12px 0 16px;
 }
 .tsh-title {
   font-weight: 700;
@@ -15,6 +24,270 @@
 .tsh-subtitle {
   color: #4a5568;
   margin: 4px 0 0;
+  font-size: 0.92rem;
+}
+
+/* Remodeled Timesheet cards */
+.tsh-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 18px 20px;
+  margin-bottom: 18px;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+}
+.tsh-card-title {
+  font-weight: 700;
+  font-size: 1rem;
+  color: #0f172a;
+}
+.tsh-card-sub {
+  font-size: 0.82rem;
+  color: #64748b;
+}
+.tsh-cutoff-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  background: #f0f9ff;
+  border: 1px solid #bae6fd;
+  color: #0c4a6e;
+  border-radius: 10px;
+  padding: 10px 14px;
+  font-size: 0.84rem;
+  margin-bottom: 16px;
+}
+.tsh-top-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(290px, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+@media (max-width: 992px) {
+  .tsh-top-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ATI Trade Logging Section inside Timesheet */
+.ati-section {
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  padding: 14px 16px;
+  margin: 6px 0 4px;
+}
+.ati-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.ati-section-title {
+  font-weight: 700;
+  font-size: 0.95rem;
+  color: #0f172a;
+}
+.ati-section-sub {
+  font-size: 0.8rem;
+  color: #475569;
+}
+.ati-trade-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin-bottom: 10px;
+}
+.ati-trade-card:last-child {
+  margin-bottom: 0;
+}
+.ati-trade-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #f1f5f9;
+}
+.ati-trade-num {
+  font-weight: 700;
+  font-size: 0.82rem;
+  color: #334155;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+.ati-picked-pill {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: #15803d;
+  background: #dcfce7;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+.ati-total-box {
+  height: 31px;
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+/* DB-first company search dropdown */
+.ati-sym-wrap {
+  position: relative;
+}
+.ati-sym-menu {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% + 2px);
+  z-index: 40;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
+  list-style: none;
+  margin: 0;
+  padding: 4px 0;
+  max-height: 240px;
+  overflow-y: auto;
+}
+.ati-sym-menu li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+.ati-sym-menu li:hover {
+  background: #eff6ff;
+}
+.ati-sym-menu li.ati-sym-empty {
+  color: #64748b;
+  cursor: default;
+}
+.ati-sym-menu li.ati-sym-more {
+  color: #2563eb;
+  font-weight: 600;
+  border-top: 1px solid #e2e8f0;
+  background: #f8fafc;
+}
+.ati-sym-ticker {
+  font-weight: 700;
+  color: #0f172a;
+  white-space: nowrap;
+}
+.ati-sym-name {
+  flex: 1;
+  min-width: 0;
+  color: #475569;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ati-sym-badges {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.ati-db-badge {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #0369a1;
+  background: #e0f2fe;
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+.ati-ex-badge {
+  font-size: 0.7rem;
+  color: #64748b;
+  background: #f1f5f9;
+  padding: 1px 6px;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+
+/* ATI Payout Summary */
+.ati-ccy-block {
+  padding-top: 10px;
+  border-top: 1px solid #f1f5f9;
+  margin-top: 10px;
+}
+.ati-ccy-block:first-of-type {
+  padding-top: 0;
+  border-top: 0;
+  margin-top: 0;
+}
+.ati-ccy-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.ati-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+@media (max-width: 900px) {
+  .ati-metrics-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 520px) {
+  .ati-metrics-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.ati-metric-box {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+.ati-metric-box.highlight {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+}
+.ati-metric-label {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: #475569;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+.ati-metric-val {
+  font-size: 1.2rem;
+  font-weight: 800;
+  color: #0f172a;
+  margin: 2px 0;
+}
+.ati-metric-val.up {
+  color: #15803d;
+}
+.ati-metric-val.down {
+  color: #b91c1c;
+}
+.ati-metric-sub {
+  font-size: 0.74rem;
+  color: #64748b;
+}
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }
 
 /* Team Timesheets */
@@ -48,6 +321,22 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.tt-trade-pill {
+  display: inline-block;
+  border-radius: 4px;
+  padding: 1px 6px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.tt-trade-pill.buy {
+  background: #dcfce7;
+  color: #166534;
+}
+.tt-trade-pill.sell {
+  background: #fee2e2;
+  color: #991b1b;
 }
 .tt-desc {
   white-space: pre-wrap;

@@ -21,8 +21,16 @@ export const useStatusUpdateMutation = () => {
   };
 
   // Rows reach the table normalised for display (see useStatusCalendar), so
-  // only the editable fields go back — never the tickets summary text.
-  const updateStatus = async ({ id, tickets, createdAt, updatedAt, ...fields }) => {
+  // only the editable fields go back — never the tickets/trades summary text.
+  const updateStatus = async ({
+    id,
+    tickets,
+    trades,
+    atiTrades,
+    createdAt,
+    updatedAt,
+    ...fields
+  }) => {
     if (!id) throw new Error('This status has no id and cannot be edited.');
     return connector.update('statusUpdates', id, fields);
   };
