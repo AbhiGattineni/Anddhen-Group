@@ -1000,7 +1000,7 @@ exports.stockPrices = onCall({ timeoutSeconds: 120 }, async request => {
  * weekly cache plus a lock bound the Yahoo traffic.
  * ------------------------------------------------------------------------- */
 const RATINGS_DOC = 'stockRatings/latest';
-const RATINGS_VERSION = 2;
+const RATINGS_VERSION = 3;
 const RATING_TTL_MS = 7 * 24 * 3600 * 1000;
 const RATING_RETRY_MS = 24 * 3600 * 1000; // a symbol with no data: try again tomorrow
 const RATING_BATCH = 24;
@@ -1219,6 +1219,101 @@ function stockYoY(q, a, key) {
   return null;
 }
 
+/** Fetch Yahoo chart metadata (instrumentType, firstTradeDate, name) to diagnose missing data. */
+async function fetchChartMeta(symbol) {
+  const url =
+    `https://query2.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}` +
+    '?range=1d&interval=1d';
+  try {
+    const r = await fetch(url, {
+      headers: { 'User-Agent': YF_BROWSER_UA },
+      signal: AbortSignal.timeout(6000),
+    });
+    if (r.status === 404) return { notFound: true };
+    if (!r.ok) return { error: `HTTP ${r.status}` };
+    const meta = (await r.json())?.chart?.result?.[0]?.meta;
+    return meta ? { meta } : { notFound: true };
+  } catch (e) {
+    return { error: e && e.message ? e.message : 'Network error' };
+  }
+}
+
+const MONTHS_SHORT = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
+function fmtIsoDateShort(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ''));
+  if (!m) return iso || '';
+  const mon = MONTHS_SHORT[Number(m[2]) - 1] || m[2];
+  return `${mon} ${Number(m[3])}, ${m[1]}`;
+}
+
+/** Explain why Yahoo Finance returned no financial statements for a symbol. */
+async function diagnoseMissingFundamentals(symbol) {
+  let info = await fetchChartMeta(symbol);
+  if ((info.notFound || !info.meta) && symbol.endsWith('.NS')) {
+    const bo = await fetchChartMeta(symbol.replace(/\.NS$/, '.BO'));
+    if (bo.meta) info = bo;
+  }
+  if (info.error) {
+    return {
+      code: 'fetch_error',
+      text: 'Could not reach Yahoo Finance right now — try again later.',
+    };
+  }
+  if (info.notFound || !info.meta) {
+    return { code: 'not_found', text: 'Ticker not found on Yahoo Finance.' };
+  }
+  const meta = info.meta;
+  const instType = String(meta.instrumentType || '').toUpperCase();
+  const label = `${meta.longName || ''} ${meta.shortName || ''}`.trim();
+  const looksLikeEtf =
+    instType === 'ETF' ||
+    instType === 'MUTUALFUND' ||
+    /\b(ETF|BEES|FUND|INDEX FUND|GOLD ETF|SILVER ETF)\b/i.test(label) ||
+    /(BEES|ETF|SBIGOLD|GOLDBEES|SILVERBEES|NIFTYBEES|BANKBEES|JUNIORBEES)\.(NS|BO)$/i.test(symbol);
+  if (looksLikeEtf) {
+    return {
+      code: 'etf',
+      text: "ETF / fund — company financial statements don't apply.",
+    };
+  }
+  if (instType && instType !== 'EQUITY') {
+    return {
+      code: 'non_equity',
+      text: "Not a company equity — financial statements don't apply.",
+    };
+  }
+  const ftdSec = num(meta.firstTradeDate);
+  if (ftdSec != null && ftdSec > 0) {
+    const ftdMs = ftdSec * 1000;
+    const ageDays = (Date.now() - ftdMs) / DAY_MS;
+    if (ageDays >= -7 && ageDays <= 180) {
+      const listedOn = new Date(ftdMs).toISOString().slice(0, 10);
+      return {
+        code: 'recent_ipo',
+        listedOn,
+        text: `Recently listed (${fmtIsoDateShort(listedOn)}) — Yahoo Finance hasn't published financial statements yet.`,
+      };
+    }
+  }
+  return {
+    code: 'no_statements',
+    text: 'Yahoo Finance has no financial statements for this stock yet.',
+  };
+}
+
 async function fetchRatingMetrics(symbol, liveQuote) {
   const now = Date.now();
   const [ts, chartQuote] = await Promise.all([
@@ -1243,6 +1338,7 @@ async function fetchRatingMetrics(symbol, liveQuote) {
 
   // Live P/E from current price ÷ TTM EPS (FX-adjusted if needed), else latest reported P/E.
   let peVal = null;
+  let peReason = null;
   const quote = chartQuote || null;
   const price = quote && quote.price > 0 ? quote.price : null;
   const priceCurrency = String((quote && quote.currency) || '').toUpperCase();
@@ -1258,9 +1354,12 @@ async function fetchRatingMetrics(symbol, liveQuote) {
       if (ttmEps > 0) peVal = r2(price / ttmEps);
     }
   }
-  if (peVal == null) {
+  if (peVal == null && !(ttmIncome != null && ttmIncome <= 0)) {
     const peRow = latestOf(q, a, 'pe');
     if (peRow && peRow.pe > 0) peVal = r2(peRow.pe);
+  }
+  if (peVal == null && ttmIncome != null && ttmIncome <= 0) {
+    peReason = 'Loss-making (negative TTM EPS)';
   }
 
   const out = {
@@ -1277,7 +1376,9 @@ async function fetchRatingMetrics(symbol, liveQuote) {
     if (!out[k] || out[k].value == null) out[k] = null;
   });
   const found = Object.values(out).filter(Boolean).length;
-  return found ? { ...out, at: now, v: RATINGS_VERSION } : null;
+  if (!found) return null;
+  const extra = peReason ? { peReason } : {};
+  return { ...out, ...extra, at: now, v: RATINGS_VERSION };
 }
 
 exports.stockRatings = onCall({ timeoutSeconds: 300, memory: '512MiB' }, async () => {
@@ -1322,7 +1423,12 @@ exports.stockRatings = onCall({ timeoutSeconds: 300, memory: '512MiB' }, async (
         } catch (e) {
           console.warn('stockRatings', s, e && e.message);
         }
-        fresh[s] = m || { empty: true, at: Date.now(), v: RATINGS_VERSION };
+        if (m) {
+          fresh[s] = m;
+        } else {
+          const reason = await diagnoseMissingFundamentals(s);
+          fresh[s] = { empty: true, reason, at: Date.now(), v: RATINGS_VERSION };
+        }
       }
     };
     await Promise.all([worker(), worker(), worker(), worker()]);
@@ -1358,7 +1464,7 @@ exports.stockRatings = onCall({ timeoutSeconds: 300, memory: '512MiB' }, async (
  * ------------------------------------------------------------------------- */
 const GRAHAM_COL = 'stockGraham';
 const GRAHAM_YIELDS_DOC = 'stockGraham/_yields';
-const GRAHAM_VERSION = 2;
+const GRAHAM_VERSION = 3;
 const GRAHAM_EMPTY_RETRY_MS = 2 * 3600 * 1000;
 const GRAHAM_FORCE_COOLDOWN_MS = 60 * 1000;
 const GRAHAM_MAX_DEFAULT_G = 20;
@@ -1587,7 +1693,7 @@ exports.stockGraham = onCall({ timeoutSeconds: 60 }, async request => {
     !symbol ||
     symbol.startsWith('_') ||
     symbol.includes('/') ||
-    !/^[A-Z0-9.^=-]{1,24}$/.test(symbol)
+    !/^[A-Z0-9.^=&-]{1,24}$/.test(symbol)
   ) {
     throw new HttpsError('invalid-argument', 'A valid ticker symbol is required.');
   }
@@ -1626,6 +1732,8 @@ exports.stockGraham = onCall({ timeoutSeconds: 60 }, async request => {
   const isIndia = usedSymbol.endsWith('.NS') || usedSymbol.endsWith('.BO') || currency === 'INR';
   const market = isIndia ? 'IN' : 'US';
   const bondYield = yields[market];
+  const empty = !data || data.empty;
+  const reason = empty ? await diagnoseMissingFundamentals(usedSymbol) : null;
 
   const payload = {
     v: GRAHAM_VERSION,
@@ -1648,7 +1756,8 @@ exports.stockGraham = onCall({ timeoutSeconds: 60 }, async request => {
     trailingPE: data ? data.trailingPE : null,
     priceToBook: data ? data.priceToBook : null,
     fxConverted: data ? data.fxConverted : null,
-    empty: !data || data.empty,
+    empty,
+    reason,
   };
 
   await ref.set(payload);

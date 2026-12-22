@@ -2,9 +2,18 @@ import React from 'react';
 import PropTypes from 'prop-types';
 import { ratingClass, ruleText, valueText } from 'src/services/stocks/ratings';
 
-/** Coloured "7.5" (green ≥ 7, orange ≥ 4, red below). */
-export function RatingBadge({ score, size }) {
-  if (score == null) return <span className="text-muted">—</span>;
+/** Coloured "7.5" (green ≥ 7, orange ≥ 4, red below), or "—" with hover reason. */
+export function RatingBadge({ score, size, reason }) {
+  if (score == null) {
+    return (
+      <span
+        className={reason ? 'rating-na' : 'text-muted'}
+        title={reason || 'Not enough data to rate'}
+      >
+        —
+      </span>
+    );
+  }
   return (
     <span
       className={`rating-badge ${ratingClass(score)}${size === 'lg' ? ' lg' : ''}`}
@@ -16,7 +25,11 @@ export function RatingBadge({ score, size }) {
   );
 }
 
-RatingBadge.propTypes = { score: PropTypes.number, size: PropTypes.string };
+RatingBadge.propTypes = {
+  score: PropTypes.number,
+  size: PropTypes.string,
+  reason: PropTypes.string,
+};
 
 const STATUS = {
   good: { icon: 'bi-check-circle-fill', text: 'Meets target' },
@@ -28,7 +41,7 @@ const STATUS = {
 
 /** Every parameter for one stock: value, target, result and points. */
 export function RatingBreakdown({ result, loading }) {
-  const { score, points, counted, checks } = result;
+  const { score, points, counted, checks, reason } = result;
   const good = checks.filter(c => c.status === 'good').length;
   const okay = checks.filter(c => c.status === 'okay').length;
   const bad = checks.filter(c => c.status === 'bad').length;
@@ -45,8 +58,14 @@ export function RatingBreakdown({ result, loading }) {
               : `${points} of ${counted} points · ${good} meet target · ${okay} okay · ${bad} below`}
           </p>
         </div>
-        <RatingBadge score={score} size="lg" />
+        <RatingBadge score={score} size="lg" reason={loading ? '' : reason} />
       </div>
+      {score == null && !loading && reason && (
+        <div className="stk-reason-note">
+          <i className="bi bi-info-circle me-2" />
+          <span>{reason}</span>
+        </div>
+      )}
       <div className="table-responsive">
         <table className="table table-sm stk-table align-middle mb-0 rating-table">
           <thead>
@@ -102,6 +121,7 @@ RatingBreakdown.propTypes = {
     points: PropTypes.number,
     counted: PropTypes.number,
     checks: PropTypes.array,
+    reason: PropTypes.string,
   }).isRequired,
   loading: PropTypes.bool,
 };
