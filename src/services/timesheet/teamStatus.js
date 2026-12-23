@@ -47,6 +47,12 @@ function normalize(snap) {
     tickets: Array.isArray(r.tickets) ? r.tickets : [],
     ticketLink: r.ticket_link || '',
     atiTrades: Array.isArray(r.atiTrades) ? r.atiTrades : [],
+    acsApplications: Array.isArray(r.acsApplications) ? r.acsApplications : [],
+    studentName: r.studentName || '',
+    whatsappId: r.whatsappId || r.whatsappGroup || '',
+    applicationsAppliedSearched: r.applicationsAppliedSearched || 0,
+    applicationsAppliedSaved: r.applicationsAppliedSaved || 0,
+    easyApply: r.easyApply || 0,
   };
 }
 

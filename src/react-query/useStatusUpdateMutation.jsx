@@ -27,6 +27,8 @@ export const useStatusUpdateMutation = () => {
     tickets,
     trades,
     atiTrades,
+    applications,
+    acsApplications,
     createdAt,
     updatedAt,
     ...fields

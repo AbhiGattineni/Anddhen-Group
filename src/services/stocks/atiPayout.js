@@ -17,8 +17,16 @@ export const ATI_PAYOUT_RATE = 0.2;
 
 const r2 = v => (Number.isFinite(v) ? Math.round(v * 100) / 100 : 0);
 
-/** Compute 15% tax, after-tax profit, 20% employee payout, and balance due. */
-export function calcTaxAndPayout(grossProfit, paidAmount = 0) {
+/** Compute tax, after-tax profit, employee payout, and balance due (defaults: 15% tax, 20% payout). */
+export function calcTaxAndPayout(grossProfit, paidAmount = 0, options = {}) {
+  const taxRate =
+    Number.isFinite(Number(options?.taxRate)) && Number(options.taxRate) >= 0
+      ? Number(options.taxRate)
+      : ATI_TAX_RATE;
+  const payoutRate =
+    Number.isFinite(Number(options?.payoutRate)) && Number(options.payoutRate) >= 0
+      ? Number(options.payoutRate)
+      : ATI_PAYOUT_RATE;
   const gross = r2(Number(grossProfit) || 0);
   const paid = r2(Math.max(0, Number(paidAmount) || 0));
   if (gross <= 0) {
@@ -31,9 +39,9 @@ export function calcTaxAndPayout(grossProfit, paidAmount = 0) {
       balanceDue: 0,
     };
   }
-  const tax = r2(gross * ATI_TAX_RATE);
+  const tax = r2(gross * taxRate);
   const afterTaxProfit = r2(gross - tax);
-  const payout = r2(afterTaxProfit * ATI_PAYOUT_RATE);
+  const payout = r2(afterTaxProfit * payoutRate);
   const balanceDue = r2(Math.max(0, payout - paid));
   return { grossProfit: gross, tax, afterTaxProfit, payout, paid, balanceDue };
 }
@@ -61,7 +69,7 @@ export function livePriceForAtiTrade(live, trade) {
  * Returns an array of currency summaries: [{ currency, tradeCount, buyCount, sellCount,
  * openPositions, invested, currentValue, realized, unrealized, total, positions }].
  */
-export function computeAtiSummary(trades, livePrices = null, paidByCurrency = {}) {
+export function computeAtiSummary(trades, livePrices = null, paidByCurrency = {}, options = {}) {
   const byCurrency = new Map();
 
   // Sort chronologically; on the same date process buys before sells so intraday
@@ -167,9 +175,9 @@ export function computeAtiSummary(trades, livePrices = null, paidByCurrency = {}
     });
 
     const paid = Number(paidByCurrency[bucket.currency]) || 0;
-    const realized = calcTaxAndPayout(realizedProfit, paid);
-    const unrealized = calcTaxAndPayout(unrealizedProfit, 0);
-    const total = calcTaxAndPayout(realizedProfit + unrealizedProfit, paid);
+    const realized = calcTaxAndPayout(realizedProfit, paid, options);
+    const unrealized = calcTaxAndPayout(unrealizedProfit, 0, options);
+    const total = calcTaxAndPayout(realizedProfit + unrealizedProfit, paid, options);
 
     summaries.push({
       currency: bucket.currency,

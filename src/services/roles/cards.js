@@ -34,16 +34,25 @@ const CARD_LABELS = CARD_CATALOG.reduce((acc, card) => {
 /** Human-readable name for a stored grant (falls back to the raw key). */
 export const cardLabel = key => CARD_LABELS[key] || key;
 
+// Legacy card keys that have been merged into another card so existing
+// grants keep working seamlessly.
+const LEGACY_CARD_ALIASES = {
+  status: 'teamtimesheets',
+};
+
 /**
  * Coerce a stored `cardAccess` value into a clean list of known card keys.
- * Tolerates the legacy comma-separated string shape and silently drops keys for
- * cards that no longer exist, so a renamed route can never grant a dead page.
+ * Tolerates the legacy comma-separated string shape, maps merged legacy keys,
+ * and silently drops keys for cards that no longer exist.
  */
 export function normalizeCards(value) {
   const raw = Array.isArray(value) ? value : typeof value === 'string' ? value.split(',') : [];
   const seen = new Set();
   return raw
-    .map(key => String(key).trim())
+    .map(key => {
+      const k = String(key).trim();
+      return LEGACY_CARD_ALIASES[k] || k;
+    })
     .filter(key => CARD_KEYS.includes(key) && !seen.has(key) && seen.add(key));
 }
 

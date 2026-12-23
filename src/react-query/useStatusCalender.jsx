@@ -1,19 +1,24 @@
 import { useQuery } from 'react-query';
 import connector from '../services/connector';
 import { formatAtiTradesSummary } from '../services/stocks/atiPayout';
+import { extractAcsLogsFromStatuses, formatAcsAppsSummary } from '../services/timesheet/acsPayout';
 
 /**
  * Rows from Firestore can carry values the status views can't render as text:
- * Timestamps (createdAt/updatedAt), tickets worked on, and ATI trades. Drop
- * timestamps and raw arrays, showing readable summaries for StatusTable.
+ * Timestamps (createdAt/updatedAt), tickets worked on, ATI trades, and ACS
+ * job applications. Drop timestamps and raw arrays, showing readable summaries
+ * for StatusTable.
  */
-const normalizeRow = ({ createdAt, updatedAt, tickets, atiTrades, ...row }) => ({
+const normalizeRow = ({ createdAt, updatedAt, tickets, atiTrades, acsApplications, ...row }) => ({
   ...row,
   ...(Array.isArray(tickets) && tickets.length
     ? { tickets: tickets.map(t => `${t.key} · ${t.title}`).join(', ') }
     : {}),
   ...(Array.isArray(atiTrades) && atiTrades.length
     ? { trades: formatAtiTradesSummary(atiTrades) }
+    : {}),
+  ...(Array.isArray(acsApplications) && acsApplications.length
+    ? { applications: formatAcsAppsSummary(acsApplications) }
     : {}),
 });
 
@@ -36,10 +41,13 @@ export const useStatusCalendar = firebaseId => {
           });
         }
       });
+      const acsApplications = extractAcsLogsFromStatuses(data);
       return {
         user_name: rows.find(r => r.user_name)?.user_name || '',
         status_updates: rows,
+        raw_statuses: data,
         ati_trades: atiTrades,
+        acs_applications: acsApplications,
       };
     },
     {

@@ -1,193 +1,165 @@
 import React, { useState } from 'react';
-import PropTypes from 'prop-types'; // <-- Add this line
-import {
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
-  Button,
-  TextField,
-  ToggleButton,
-  ToggleButtonGroup,
-  useMediaQuery,
-} from '@mui/material';
-import { useTheme } from '@mui/material/styles';
-import { useAddData } from '../../../react-query/useFetchApis';
+import PropTypes from 'prop-types';
+import { Modal } from 'react-bootstrap';
+import { useQueryClient } from 'react-query';
 import { auth } from '../../../services/Authentication/firebase';
+import { submitHappinessRating } from '../../../services/happiness/happinessIndex';
 
-const smileys = [
-  { value: 1, src: '/assets/images/11.png', label: 'Very Poor' },
-  { value: 2, src: '/assets/images/22.png', label: 'Poor' },
-  { value: 3, src: '/assets/images/33.png', label: 'Average' },
-  { value: 4, src: '/assets/images/44.png', label: 'Happy' },
-  { value: 5, src: '/assets/images/55.png', label: 'Very Happy' },
+const RATINGS = [
+  { value: 1, label: 'Very Unhappy', emoji: '😞', color: '#dc2626' },
+  { value: 2, label: 'Not Great', emoji: '🙁', color: '#ea580c' },
+  { value: 3, label: 'Okay', emoji: '😐', color: '#d97706' },
+  { value: 4, label: 'Happy', emoji: '🙂', color: '#16a34a' },
+  { value: 5, label: 'Very Happy', emoji: '😄', color: '#4f46e5' },
 ];
 
-const HappinessIndex = ({ open, handleClose }) => {
-  const [happinessScore, setHappinessScore] = useState(5);
-  const [description, setDescription] = useState('');
-  const theme = useTheme();
-  const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
-  const [submitError, setSubmitError] = useState(null);
-  const user_id = auth.currentUser?.uid;
+/**
+ * Daily Employee Satisfaction / Happiness Index prompt shown when signing in
+ * to the Employee Dashboard (once per day). Stores a 1–5 rating and optional
+ * review in Firestore `happiness_index`.
+ */
+const HappinessIndex = ({ open, handleClose, onSubmitted }) => {
+  const [score, setScore] = useState(5);
+  const [review, setReview] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState('');
+  const queryClient = useQueryClient();
 
-  const {
-    mutate: submitHappiness,
-    isLoading,
-    error,
-  } = useAddData('happiness-index', user_id ? `/happiness-index/add/${user_id}/` : null);
+  const user = auth.currentUser;
+  const activeRating = RATINGS.find(r => r.value === score) || RATINGS[4];
 
-  const handleSubmit = () => {
-    if (!user_id) {
-      setSubmitError('User not authenticated. Please log in again.');
+  const handleSubmit = async e => {
+    e.preventDefault();
+    if (!user?.uid) {
+      setSubmitError('Please sign in to submit your rating.');
       return;
     }
-
-    const data = {
-      happiness_score: happinessScore,
-      description: description,
-    };
-
-    setSubmitError(null);
-
-    submitHappiness(data, {
-      onSuccess: () => {
-        handleClose();
-        setHappinessScore(3);
-        setDescription('');
-      },
-      onError: error => {
-        setSubmitError(error.message || 'Failed to submit happiness index');
-        console.error('Error submitting happiness index:', error);
-      },
-    });
+    setSubmitting(true);
+    setSubmitError('');
+    try {
+      await submitHappinessRating({
+        uid: user.uid,
+        fullName: user.displayName || '',
+        email: user.email || '',
+        score,
+        review,
+      });
+      queryClient.invalidateQueries('happiness');
+      onSubmitted?.();
+      handleClose();
+      setScore(5);
+      setReview('');
+    } catch (err) {
+      setSubmitError(err?.message || 'Could not save your rating. Please try again.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
-    <Dialog
-      open={open}
-      onClose={(event, reason) => {
-        if (reason !== 'backdropClick') {
-          setSubmitError(null);
-          handleClose();
-        }
-      }}
-      fullWidth
-      maxWidth="xs"
-      sx={{
-        '& .MuiPaper-root': {
-          backgroundColor: '#FFC300',
-          borderRadius: '15px',
-          padding: '10px',
-          maxWidth: isMobile ? '90vw' : '400px',
-        },
-      }}
-    >
-      <DialogTitle sx={{ textAlign: 'center', fontWeight: 'bold' }}>
-        How happy do you feel today?
-      </DialogTitle>
-      <DialogContent sx={{ textAlign: 'center', paddingBottom: 1 }}>
-        {!user_id && (
-          <div
-            style={{
-              color: 'red',
-              backgroundColor: '#ffebee',
-              padding: '8px',
-              borderRadius: '4px',
-              marginBottom: '16px',
-            }}
-          >
-            Please log in to submit your happiness index.
+    <Modal show={open} onHide={handleClose} centered size="md">
+      <form onSubmit={handleSubmit}>
+        <Modal.Header closeButton className="border-0 pb-1">
+          <div>
+            <Modal.Title className="h5 fw-bold mb-0">How are you feeling today?</Modal.Title>
+            <div className="text-muted small">
+              Quick daily check-in — rate your experience out of 5 and leave an optional review.
+            </div>
           </div>
-        )}
+        </Modal.Header>
 
-        <ToggleButtonGroup
-          value={happinessScore}
-          exclusive
-          onChange={(event, newValue) => setHappinessScore(newValue || happinessScore)}
-          sx={{ display: 'flex', justifyContent: 'center', gap: 1 }}
-          disabled={!user_id}
-        >
-          {smileys.map(({ value, src, label }) => (
-            <ToggleButton
-              key={value}
-              value={value}
-              sx={{
-                border: 'none',
-                padding: 0,
-                '&.Mui-selected': { backgroundColor: 'transparent' },
-                '&:hover': { backgroundColor: 'transparent' },
-                opacity: !user_id ? 0.6 : 1,
-              }}
+        <Modal.Body className="pt-2">
+          <div
+            className="d-flex justify-content-between gap-2 my-3"
+            role="radiogroup"
+            aria-label="Rate your satisfaction out of 5"
+          >
+            {RATINGS.map(r => {
+              const selected = score === r.value;
+              return (
+                <button
+                  key={r.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  aria-label={`${r.value} out of 5 — ${r.label}`}
+                  onClick={() => setScore(r.value)}
+                  className="btn flex-fill py-2 px-1 d-flex flex-column align-items-center"
+                  style={{
+                    borderRadius: 12,
+                    border: selected ? `2px solid ${r.color}` : '1px solid #e2e8f0',
+                    background: selected ? '#eef2ff' : '#f8fafc',
+                    transition: 'all 0.15s ease',
+                  }}
+                >
+                  <span style={{ fontSize: '1.6rem', lineHeight: 1.2 }}>{r.emoji}</span>
+                  <span className="fw-bold small mt-1" style={{ color: '#0f172a' }}>
+                    {r.value} / 5
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="text-center mb-3">
+            <span
+              className="badge rounded-pill px-3 py-1"
+              style={{ background: '#eef2ff', color: '#3730a3', fontSize: '0.82rem' }}
             >
-              <div
-                style={{
-                  width: happinessScore === value ? 70 : 50,
-                  height: happinessScore === value ? 70 : 50,
-                  borderRadius: '50%',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  backgroundColor: 'white',
-                  transition: 'all 0.2s ease-in-out',
-                  boxShadow: happinessScore === value ? '0px 0px 10px rgba(0, 0, 0, 0.2)' : 'none',
-                }}
-              >
-                <img
-                  src={src}
-                  alt={label}
-                  style={{ width: '90%', height: '90%', borderRadius: '50%' }}
-                />
-              </div>
-            </ToggleButton>
-          ))}
-        </ToggleButtonGroup>
+              {activeRating.value} / 5 · {activeRating.label}
+            </span>
+          </div>
 
-        <TextField
-          fullWidth
-          label="Description (Optional)"
-          value={description}
-          onChange={e => setDescription(e.target.value)}
-          variant="outlined"
-          margin="dense"
-          disabled={!user_id}
-          sx={{
-            marginTop: 1,
-            borderRadius: '20px',
-            '& .MuiOutlinedInput-root': {
-              borderRadius: '20px',
-              backgroundColor: '#fff',
-            },
-          }}
-        />
-      </DialogContent>
-      <DialogActions sx={{ justifyContent: 'center', paddingBottom: 1, paddingTop: 0 }}>
-        <Button
-          onClick={handleSubmit}
-          variant="contained"
-          disabled={isLoading || !user_id}
-          sx={{
-            backgroundColor: '#f76c2f',
-            color: 'black',
-            '&:hover': { backgroundColor: '#d95a26' },
-          }}
-        >
-          {isLoading ? 'Submitting...' : 'Submit'}
-        </Button>
-      </DialogActions>
-      {(error || submitError) && (
-        <div style={{ color: 'red', textAlign: 'center', padding: '0 16px 16px' }}>
-          {error?.message || submitError}
-        </div>
-      )}
-    </Dialog>
+          <div>
+            <label htmlFor="happiness-review" className="form-label small fw-semibold text-muted">
+              Review / Feedback (Optional)
+            </label>
+            <textarea
+              id="happiness-review"
+              rows={3}
+              className="form-control"
+              placeholder="Share what's going well or anything the team can improve…"
+              value={review}
+              onChange={e => setReview(e.target.value)}
+              maxLength={1000}
+              style={{ borderRadius: 10 }}
+            />
+          </div>
+
+          {submitError && (
+            <div className="alert alert-danger py-2 small mt-3 mb-0" role="alert">
+              {submitError}
+            </div>
+          )}
+        </Modal.Body>
+
+        <Modal.Footer className="border-0 pt-0 d-flex justify-content-between">
+          <button
+            type="button"
+            className="btn btn-sm btn-link text-muted text-decoration-none"
+            onClick={handleClose}
+            disabled={submitting}
+          >
+            Skip for now
+          </button>
+          <button
+            type="submit"
+            className="btn btn-primary px-4"
+            disabled={submitting || !user?.uid}
+            style={{ borderRadius: 10 }}
+          >
+            {submitting ? 'Saving…' : 'Submit Rating'}
+          </button>
+        </Modal.Footer>
+      </form>
+    </Modal>
   );
 };
 
-// ✅ Add PropTypes for validation
 HappinessIndex.propTypes = {
   open: PropTypes.bool.isRequired,
   handleClose: PropTypes.func.isRequired,
+  onSubmitted: PropTypes.func,
 };
 
 export default HappinessIndex;
