@@ -12,12 +12,20 @@ import {
   MenuItem,
   Select,
   TextField,
-  Alert,
   FormHelperText,
   Autocomplete,
   Chip,
 } from '@mui/material';
 import { STAGES, subscribeMyTickets } from 'src/services/jira/jiraBoard';
+import { ensureMyAlias, createTrade, cleanUrl } from 'src/services/stocks/tradeJournal';
+import { getCachedCompanies } from 'src/services/stocks/companySearch';
+import { useLivePrices } from 'src/services/stocks/livePrices';
+import { formatAtiTradesSummary } from 'src/services/stocks/atiPayout';
+import AtiTradeSection, {
+  createBlankAtiTrade,
+  validateAtiTrades,
+} from 'src/components/SuperAdmin/Timesheet/AtiTradeSection';
+import AtiPayoutSummary from 'src/components/SuperAdmin/Timesheet/AtiPayoutSummary';
 import StatusTable from '../../generalComponents/StatusTable';
 import useGetSubsidiaries from 'src/react-query/useGetSubsidiaries';
 
@@ -60,23 +68,49 @@ const initialFormState = {
   },
 };
 
+function getCurrentAvailableDate() {
+  const now = new Date();
+  const utcYear = now.getUTCFullYear();
+  const utcMonth = now.getUTCMonth();
+  const utcDay = now.getUTCDate();
+  const cutoffTimeUTC = new Date(Date.UTC(utcYear, utcMonth, utcDay, 3, 30, 0, 0));
+
+  if (now < cutoffTimeUTC) {
+    const yesterdayUTC = new Date(Date.UTC(utcYear, utcMonth, utcDay - 1));
+    const y = yesterdayUTC.getUTCFullYear();
+    const m = String(yesterdayUTC.getUTCMonth() + 1).padStart(2, '0');
+    const d = String(yesterdayUTC.getUTCDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+  return `${utcYear}-${String(utcMonth + 1).padStart(2, '0')}-${String(utcDay).padStart(2, '0')}`;
+}
+
+const isAtiSubsidiary = name =>
+  String(name || '')
+    .trim()
+    .toUpperCase() === 'ATI';
+
 /**
- * Daily status update — calendar, submission form and the user's status table.
- *
- * Lifted verbatim out of EmployeeDashboard: the dashboard is a grid of cards
- * now, and this is the page behind the Timesheet card rather than something
- * every employee is shown on landing.
+ * Remodeled Daily Status & ATI Trade Logger — clean card layout pairing the
+ * submission form (with full ATI India/US trade logging synced to Stocks) with
+ * the status calendar, personal ATI P&L/payout card, and submission history.
  */
 const DailyStatus = () => {
   const empName = '';
-  // Use full name from API if available, else fallback to displayName
   const { data: statusUpdates } = useStatusCalendar(auth.currentUser?.uid);
   const fullName = statusUpdates?.user_name || auth?.currentUser?.displayName || '';
   const [formValues, setFormValues] = useState({
     ...initialFormState,
+    date: getCurrentAvailableDate(),
     user_name: fullName,
   });
+  const [atiTrades, setAtiTrades] = useState(() => [
+    createBlankAtiTrade(getCurrentAvailableDate()),
+  ]);
+  const [atiError, setAtiError] = useState('');
+  const [dbCompanies, setDbCompanies] = useState([]);
   const [msgResponse, setMsgResponse] = useState(null);
+  const [msgVariant, setMsgVariant] = useState('info');
   const [disableInputs, setDisableInputs] = useState(false);
   const [showEdit, setShowEdit] = useState(false);
   const [fieldErrors, setFieldErrors] = useState({});
@@ -85,23 +119,37 @@ const DailyStatus = () => {
   const { statusMutation, updateMutation } = useStatusUpdateMutation();
   const [userSubsidaries, setUserSubsidaries] = useState([]);
   const [userTimezone, setUserTimezone] = useState('UTC');
-  // Tickets assigned to me — every working-day status must name the ones
-  // worked on.
+
+  // Jira tickets assigned to the employee (required for non-ATI working days).
   const [myTickets, setMyTickets] = useState(null);
   const [ticketsError, setTicketsError] = useState('');
-  // Always an array, whatever state the form was loaded from.
   const pickedTickets = Array.isArray(formValues.tickets) ? formValues.tickets : [];
+
+  // Live LTP for ATI P&L / payout display.
+  const livePrices = useLivePrices();
+
   useEffect(() => {
     const uid = auth.currentUser?.uid;
     if (!uid) return undefined;
     return subscribeMyTickets(uid, setMyTickets, setTicketsError);
   }, []);
 
-  // Calendar state management - NEW
+  // Load saved Firestore companies once for DB-first ATI company lookup.
+  useEffect(() => {
+    let alive = true;
+    getCachedCompanies()
+      .then(list => {
+        if (alive) setDbCompanies(list);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
+
   const [calendarSelectedDate, setCalendarSelectedDate] = useState(new Date());
   const selectedAcsStatusDate = useAuthStore(state => state.selectedAcsStatusDate);
 
-  // Handle calendar date changes and update global store - NEW
   useEffect(() => {
     useAuthStore.setState({ selectedAcsStatusDate: calendarSelectedDate });
   }, [calendarSelectedDate]);
@@ -110,14 +158,11 @@ const DailyStatus = () => {
     ? statusUpdates?.status_updates?.map(item => [item.date, item.leave])
     : [];
 
-  // Fetch subsidiaries from backend
   const { data: subsidiariesData, isLoading: isSubsidiariesLoading } = useGetSubsidiaries();
-  // Only show active subsidiaries
   const activeSubsidiaries = Array.isArray(subsidiariesData)
     ? subsidiariesData.filter(sub => sub.active === true || sub.active === 'Yes')
     : [];
 
-  // Fallback subsidiary options if backend data is not available
   const fallbackSubsidiaries = [
     { subName: 'ACS', id: 'acs' },
     { subName: 'ASS', id: 'ass' },
@@ -126,66 +171,52 @@ const DailyStatus = () => {
     { subName: 'AMS', id: 'ams' },
   ];
 
-  // Use active subsidiaries if available, otherwise use fallback
   const availableSubsidiaries =
     activeSubsidiaries.length > 0 ? activeSubsidiaries : fallbackSubsidiaries;
 
-  // Timezone handling functions
+  const isAtiWork = isAtiSubsidiary(formValues.subsidary) && !formValues.leave;
+
   const isUpdateAllowed = selectedDate => {
     if (!selectedDate) return false;
-
     const currentAvailableDate = getCurrentAvailableDate();
     const selectedDateLocal = new Date(selectedDate);
     const nowLocal = new Date();
 
-    // Set both dates to start of day for comparison
     const selectedDateStart = new Date(selectedDateLocal);
     selectedDateStart.setHours(0, 0, 0, 0);
 
     const availableDateStart = new Date(currentAvailableDate);
     availableDateStart.setHours(0, 0, 0, 0);
 
-    // Only allow updates for the current available date
     if (selectedDateStart.getTime() !== availableDateStart.getTime()) {
       return false;
     }
 
-    // Allow updates until 3:30 AM UTC tomorrow (9 AM IST)
     const cutoffTime = new Date(selectedDateLocal);
     cutoffTime.setDate(cutoffTime.getDate() + 1);
-    cutoffTime.setUTCHours(3, 30, 0, 0); // 3:30 AM UTC
-
+    cutoffTime.setUTCHours(3, 30, 0, 0);
     return nowLocal <= cutoffTime;
   };
 
   const isTodayOrPast = selectedDate => {
     if (!selectedDate) return false;
-
-    const currentAvailableDate = getCurrentAvailableDate();
-
-    // Compare dates as strings in YYYY-MM-DD format
-    return selectedDate === currentAvailableDate;
+    return selectedDate === getCurrentAvailableDate();
   };
 
   const getLocalCutoffTimeDisplay = dateString => {
     if (!dateString) return '';
-
-    // Create a date object from the input (ensure it's treated as local date)
     let inputDate;
     if (typeof dateString === 'string' && dateString.includes('-')) {
-      // If it's a date string like "2025-07-29", create a proper date in local timezone
       const [year, month, day] = dateString.split('-');
-      inputDate = new Date(parseInt(year), parseInt(month) - 1, parseInt(day));
+      inputDate = new Date(parseInt(year, 10), parseInt(month, 10) - 1, parseInt(day, 10));
     } else {
       inputDate = new Date(dateString);
     }
 
-    // Create cutoff time: 3:30 AM UTC tomorrow (which is 9 AM IST)
     const cutoff = new Date(inputDate);
     cutoff.setDate(cutoff.getDate() + 1);
-    cutoff.setUTCHours(3, 30, 0, 0); // 3:30 AM UTC
+    cutoff.setUTCHours(3, 30, 0, 0);
 
-    // Format the cutoff time in the user's timezone
     return cutoff.toLocaleString('en-US', {
       timeZone: userTimezone,
       weekday: 'short',
@@ -197,7 +228,6 @@ const DailyStatus = () => {
     });
   };
 
-  // Validation functions
   const validateField = (fieldName, value) => {
     switch (fieldName) {
       case 'date':
@@ -209,10 +239,8 @@ const DailyStatus = () => {
         return '';
 
       case 'endDate':
-        if (formValues.leave && value) {
-          if (value < formValues.date) {
-            return 'End date must be after or equal to start date';
-          }
+        if (formValues.leave && value && value < formValues.date) {
+          return 'End date must be after or equal to start date';
         }
         return '';
 
@@ -221,16 +249,13 @@ const DailyStatus = () => {
         return '';
 
       case 'description':
-        // Check if description is required (always required)
-        if (!value?.trim()) {
+        // Optional for ATI trade submissions (auto-summarized from trades if blank).
+        if (!isAtiWork && !value?.trim()) {
           return 'Description is required';
         }
-
-        // Check character limit
         if (value && value.length > 500) {
           return 'Description must not exceed 500 characters';
         }
-
         return '';
 
       default:
@@ -240,8 +265,6 @@ const DailyStatus = () => {
 
   const validateForm = () => {
     const errors = {};
-
-    // Validate required fields
     const dateError = validateField('date', formValues.date);
     if (dateError) errors.date = dateError;
 
@@ -251,11 +274,10 @@ const DailyStatus = () => {
     const descriptionError = validateField('description', formValues.description);
     if (descriptionError) errors.description = descriptionError;
 
-    if (!formValues.leave && !pickedTickets.length) {
+    if (!formValues.leave && !isAtiWork && !pickedTickets.length) {
       errors.tickets = 'Pick at least one ticket you worked on.';
     }
 
-    // Validate end date if it's a leave request
     if (formValues.leave && formValues.endDate) {
       const endDateError = validateField('endDate', formValues.endDate);
       if (endDateError) errors.endDate = endDateError;
@@ -269,46 +291,37 @@ const DailyStatus = () => {
     if (isSubmitting) return false;
     if (!formValues.date || !formValues.subsidary) return false;
 
-    // Description is always required
-    if (!formValues.description?.trim()) return false;
+    if (isAtiWork) {
+      if (!isTodayOrPast(formValues.date) || !isUpdateAllowed(formValues.date)) return false;
+      return !validateAtiTrades(atiTrades);
+    }
 
-    // A working day must name the tickets worked on.
+    if (!formValues.description?.trim()) return false;
     if (!formValues.leave && !pickedTickets.length) return false;
 
-    // For non-leave submissions
     if (!formValues.leave) {
       if (!isTodayOrPast(formValues.date) || !isUpdateAllowed(formValues.date)) return false;
       return true;
     }
 
-    // For leave submissions
-    if (formValues.leave) {
-      // If endDate is provided, it must be valid
-      if (formValues.endDate && formValues.endDate < formValues.date) return false;
-
-      // Single day leave doesn't require endDate
-      return true;
-    }
-
+    if (formValues.endDate && formValues.endDate < formValues.date) return false;
     return true;
   };
 
   useEffect(() => {
-    // Detect user's timezone
     try {
       const detectedTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
       setUserTimezone(detectedTimezone || 'UTC');
     } catch (e) {
-      console.error('Could not detect timezone:', e);
       setUserTimezone('UTC');
     }
   }, []);
 
-  // Real-time form validation
   useEffect(() => {
     if (formValues.date || formValues.subsidary) {
       validateForm();
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     formValues.date,
     formValues.subsidary,
@@ -318,21 +331,26 @@ const DailyStatus = () => {
   ]);
 
   const resetForm = () => {
+    const curDate = getCurrentAvailableDate();
     setFormValues({
       ...initialFormState,
-      date: getCurrentAvailableDate(),
-      user_id: auth.currentUser.uid,
-      user_name: statusUpdates?.user_name || auth.currentUser.displayName || '',
+      date: curDate,
+      user_id: auth.currentUser?.uid || '',
+      user_name: statusUpdates?.user_name || auth.currentUser?.displayName || '',
     });
+    setAtiTrades([createBlankAtiTrade(curDate)]);
+    setAtiError('');
     setFieldErrors({});
     setMsgResponse(null);
     setShowEdit(false);
+    setDisableInputs(false);
   };
 
   useEffect(() => {
     if (auth.currentUser && auth.currentUser.displayName) {
       resetForm();
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [auth.currentUser]);
 
   const formatDate = date => {
@@ -387,7 +405,6 @@ const DailyStatus = () => {
   }
 
   useEffect(() => {
-    // Always set user_name from API if available
     setFormValues(prev => ({
       ...prev,
       user_name: statusUpdates?.user_name || auth?.currentUser?.displayName || '',
@@ -396,21 +413,17 @@ const DailyStatus = () => {
     const formattedSelectedDate = formatDate(selectedAcsStatusDate);
     setMsgResponse(null);
     if (statusUpdates?.status_updates && selectedAcsStatusDate) {
-      // More robust date comparison - check if the dates are the same regardless of timezone
       const filteredStatuses = statusUpdates.status_updates?.filter(status => {
-        // Convert both dates to YYYY-MM-DD format in local timezone for comparison
         const statusDate = new Date(status.date);
-        const statusYear = statusDate.getFullYear();
-        const statusMonth = String(statusDate.getMonth() + 1).padStart(2, '0');
-        const statusDay = String(statusDate.getDate()).padStart(2, '0');
-        const statusDateString = `${statusYear}-${statusMonth}-${statusDay}`;
-
-        return statusDateString === formattedSelectedDate;
+        const y = statusDate.getFullYear();
+        const m = String(statusDate.getMonth() + 1).padStart(2, '0');
+        const d = String(statusDate.getDate()).padStart(2, '0');
+        return `${y}-${m}-${d}` === formattedSelectedDate;
       });
       setUserSubsidaries(filteredStatuses);
-      // Check if selected subsidiary is multi-status
       const selectedSubsidiaryObj = formValues.selectedSubsidiaryObj;
       const isMultiStatus =
+        isAtiSubsidiary(formValues.subsidary) ||
         selectedSubsidiaryObj?.parttimer_multi_status === true ||
         selectedSubsidiaryObj?.parttimer_multi_status === 'Yes';
       if (!filteredStatuses?.length) {
@@ -422,12 +435,12 @@ const DailyStatus = () => {
         setDisableInputs(true);
       }
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedAcsStatusDate, statusUpdates?.status_updates, statusUpdates?.user_name]);
 
   const handleChange = e => {
     const { name, value } = e.target;
 
-    // Update form values
     if (name.includes('.')) {
       const [subsidary, field] = name.split('.');
       setFormValues(prev => ({
@@ -438,45 +451,45 @@ const DailyStatus = () => {
       setFormValues(prev => ({ ...prev, [name]: value }));
     }
 
-    // Clear field error when user starts typing
     if (fieldErrors[name]) {
       setFieldErrors(prev => ({ ...prev, [name]: undefined }));
     }
 
-    // Handle leave field
     if (name === 'leave') {
       const leaveValue = value === 'true' || value === true;
-
-      // Clear description error if user unchecks leave
       if (!leaveValue && fieldErrors.description) {
         setFieldErrors(prev => ({ ...prev, description: undefined }));
       }
     }
+
     if (name === 'subsidary' && Array.isArray(userSubsidaries)) {
-      // Find the selected subsidiary object
       const selectedSubsidiaryObj = availableSubsidiaries.find(sub => sub.subName === value);
       const filtered = userSubsidaries?.filter(sub => sub.subsidary === value);
+      const isAti = isAtiSubsidiary(value);
       const isMultiStatus =
+        isAti ||
         selectedSubsidiaryObj?.parttimer_multi_status === true ||
         selectedSubsidiaryObj?.parttimer_multi_status === 'Yes';
+
+      const pickedDate = formatDate(selectedAcsStatusDate) || getCurrentAvailableDate();
+      if (isAti) {
+        setAtiTrades([createBlankAtiTrade(pickedDate)]);
+        setAtiError('');
+      }
+
       if (filtered?.length > 0) {
         if (isMultiStatus) {
-          // For multi-status, allow new entry, clear WhatsApp ID and keep form enabled
-          setFormValues(prev => ({
+          setFormValues({
             ...initialFormState,
             subsidary: value,
-            date: formatDate(selectedAcsStatusDate),
-            user_name: statusUpdates?.user_name || auth.currentUser.displayName || '',
-            user_id: auth.currentUser.uid,
+            date: pickedDate,
+            user_name: statusUpdates?.user_name || auth.currentUser?.displayName || '',
+            user_id: auth.currentUser?.uid || '',
             selectedSubsidiaryObj,
             ACS: { ...initialFormState.ACS, whatsappId: '' },
-          }));
+          });
           setDisableInputs(false);
         } else {
-          // For non-multi-status, disable after one entry
-          // Statuses filed before tickets were required have no ticket list
-          // (and loaded rows carry only a display summary), so give the form
-          // an empty one rather than leave it undefined.
           const currentStatus = restructureObject(filtered[0]);
           setFormValues({ ...currentStatus, tickets: [] });
           setDisableInputs(true);
@@ -486,36 +499,34 @@ const DailyStatus = () => {
         setFormValues({
           ...initialFormState,
           subsidary: value,
-          date: formatDate(selectedAcsStatusDate),
-          user_name: auth.currentUser.displayName,
-          user_id: auth.currentUser.uid,
+          date: pickedDate,
+          user_name: statusUpdates?.user_name || auth.currentUser?.displayName || '',
+          user_id: auth.currentUser?.uid || '',
           selectedSubsidiaryObj,
         });
       }
-      const formattedSelectedDate = formatDate(selectedAcsStatusDate);
-      const currentAvailableDate = getCurrentAvailableDate();
-      const isSelectedDateCurrent = formattedSelectedDate === currentAvailableDate;
 
+      const currentAvailableDate = getCurrentAvailableDate();
+      const isSelectedDateCurrent = pickedDate === currentAvailableDate;
       const existingStatus = statusUpdates?.status_updates?.some(
-        obj => obj.date === formattedSelectedDate && obj.subsidary === value
+        obj => obj.date === pickedDate && obj.subsidary === value
       );
 
-      if (statusUpdates?.status_updates && isSelectedDateCurrent && existingStatus) {
-        setShowEdit(true); // Show warning banner
-        setDisableInputs(true); // Disable all inputs
+      // ATI allows multiple trade submissions on the same day.
+      if (
+        !isMultiStatus &&
+        statusUpdates?.status_updates &&
+        isSelectedDateCurrent &&
+        existingStatus
+      ) {
+        setShowEdit(true);
+        setDisableInputs(true);
       } else {
         setShowEdit(false);
         setDisableInputs(false);
       }
-      // Store the selected subsidiary object for multi-status logic
       setFormValues(prev => ({ ...prev, selectedSubsidiaryObj }));
     }
-  };
-
-  const renderSubsidaryFields = () => {
-    // For now, return null to show only basic fields (name, subsidiary, date, leave, description)
-    // All subsidiary-specific logic is kept intact for future use
-    return null;
   };
 
   const flattenObject = obj => {
@@ -528,8 +539,6 @@ const DailyStatus = () => {
     }, {});
   };
 
-  // What's stored: the tickets as { id, key, title }; never the UI-only
-  // subsidiary object.
   const payload = values => {
     const { selectedSubsidiaryObj, ...rest } = values;
     return {
@@ -547,415 +556,475 @@ const DailyStatus = () => {
   const handleSubmit = async e => {
     e.preventDefault();
 
-    // Validate form before submission
     if (!validateForm()) {
+      setMsgVariant('danger');
       setMsgResponse('Please fix the validation errors before submitting.');
       return;
+    }
+
+    if (isAtiWork) {
+      const tradeErr = validateAtiTrades(atiTrades);
+      if (tradeErr) {
+        setAtiError(tradeErr);
+        setMsgVariant('danger');
+        setMsgResponse(tradeErr);
+        return;
+      }
+      setAtiError('');
     }
 
     setIsSubmitting(true);
     setMsgResponse(null);
 
     try {
-      // Handle leave requests (both single and multiple days)
+      // Leave submission (single or multi-day)
       if (formValues.leave) {
         let dateArray = [];
-
-        // Parse start date - handle both Date objects and date strings
         const startDateStr =
           typeof formValues.date === 'string' ? formValues.date : formatDate(formValues.date);
         const [startYear, startMonth, startDay] = startDateStr.split('-').map(Number);
         const startDate = new Date(startYear, startMonth - 1, startDay);
 
         if (formValues.endDate) {
-          // Multiple day leave
           const endDateStr =
             typeof formValues.endDate === 'string'
               ? formValues.endDate
               : formatDate(formValues.endDate);
           const [endYear, endMonth, endDay] = endDateStr.split('-').map(Number);
           const endDate = new Date(endYear, endMonth - 1, endDay);
-
-          // Generate array of dates between start and end date (inclusive)
           const currentDate = new Date(startDate);
           while (currentDate <= endDate) {
             dateArray.push(new Date(currentDate));
             currentDate.setDate(currentDate.getDate() + 1);
           }
         } else {
-          // Single day leave
           dateArray = [new Date(startDate)];
         }
 
         try {
-          // Submit status for each date in sequence
           for (const date of dateArray) {
             const formattedDate = formatDate(date);
             const statusData = {
               ...payload(formValues),
               date: formattedDate,
             };
-
-            await statusMutation.mutateAsync(statusData, {
-              onError: error => {
-                throw new Error(`Error submitting status for ${formattedDate}: ${error.message}`);
-              },
-            });
+            await statusMutation.mutateAsync(statusData);
           }
-
-          setMsgResponse(`Successfully submitted leave for ${dateArray.length} day(s)`);
+          setMsgVariant('success');
+          setMsgResponse(`Successfully submitted leave for ${dateArray.length} day(s).`);
           resetForm();
-
-          // Invalidate and refetch the relevant queries
           await Promise.all([
             queryClient.invalidateQueries(['calendarData']),
             queryClient.invalidateQueries(['statusUpdates', auth.currentUser?.uid]),
           ]);
         } catch (error) {
-          setMsgResponse(error.message || 'An error occurred while submitting leave');
-          console.error('Leave submission error:', error);
+          setMsgVariant('danger');
+          setMsgResponse(error.message || 'An error occurred while submitting leave.');
         } finally {
           setIsSubmitting(false);
         }
         return;
       }
 
-      // Regular single day submission
+      // Single-day submission (enforce 1/day unless multi-status or ATI)
       const selectedSubsidiaryObj = formValues.selectedSubsidiaryObj;
       const isMultiStatus =
+        isAtiWork ||
         selectedSubsidiaryObj?.parttimer_multi_status === true ||
         selectedSubsidiaryObj?.parttimer_multi_status === 'Yes';
       const currentStatuses = (statusUpdates?.status_updates || []).filter(
         s => s.subsidary === formValues.subsidary && s.date === formValues.date
       );
 
-      if (isMultiStatus) {
-        // Only allow if whatsappId is unique for this date+subsidiary
+      if (isMultiStatus && !isAtiWork) {
         if (
           formValues.ACS?.whatsappId &&
           currentStatuses.some(s => s.whatsappId === formValues.ACS.whatsappId)
         ) {
+          setMsgVariant('warning');
           setMsgResponse(
             'A status for this WhatsApp ID already exists for this subsidiary and date.'
           );
           return;
         }
-      } else {
-        // Only allow one status for this subsidiary+date, regardless of whatsappId
-        if (currentStatuses.length > 0) {
-          setMsgResponse('You can only add one status for this subsidiary and date.');
-          return;
+      } else if (!isMultiStatus && currentStatuses.length > 0) {
+        setMsgVariant('warning');
+        setMsgResponse('You can only add one status for this subsidiary and date.');
+        return;
+      }
+
+      // If ATI work: sync every trade to the Stocks Trade Journal under the user's alias
+      let syncedAtiTrades = [];
+      if (isAtiWork) {
+        const uid = auth.currentUser?.uid;
+        if (!uid) throw new Error('Sign in required to log ATI trades.');
+        const me = await ensureMyAlias(uid);
+        for (const t of atiTrades) {
+          const cleanTrade = {
+            market: t.market,
+            ticker: String(t.ticker).trim().toUpperCase(),
+            companyName: String(t.companyName || t.ticker).trim(),
+            side: t.side,
+            price: Number(t.price),
+            quantity: Number(t.quantity),
+            currency: String(t.currency || (t.market === 'US' ? 'USD' : 'INR')).toUpperCase(),
+            tradeDate: t.tradeDate || formValues.date,
+            sector: t.sector || 'Other',
+            description: String(t.description || formValues.description || '').trim(),
+            sourceUrl: cleanUrl(t.sourceUrl),
+          };
+          const tradeId = await createTrade(uid, me, cleanTrade);
+          syncedAtiTrades.push({ ...cleanTrade, tradeId });
         }
       }
 
-      const postStatus = flattenObject(payload(formValues));
+      const tradeSummaryText = isAtiWork ? formatAtiTradesSummary(syncedAtiTrades) : '';
+      const finalDescription =
+        isAtiWork && !formValues.description?.trim()
+          ? tradeSummaryText
+          : formValues.description.trim();
+
+      const firstTrade = syncedAtiTrades[0] || null;
+      const statusPayload = {
+        ...formValues,
+        description: finalDescription,
+        ...(firstTrade
+          ? {
+              ATI: {
+                account_name: fullName,
+                stock_name: firstTrade.ticker,
+                stock_quantity: firstTrade.quantity,
+                stock_value: firstTrade.price,
+                transaction_type: firstTrade.side,
+                total_current_amount: firstTrade.price * firstTrade.quantity,
+              },
+            }
+          : {}),
+      };
+
+      const postStatus = {
+        ...flattenObject(payload(statusPayload)),
+        ...(syncedAtiTrades.length ? { atiTrades: syncedAtiTrades } : {}),
+      };
 
       try {
-        // Only create new status, never update from form
         const response = await statusMutation.mutateAsync(postStatus);
-        setMsgResponse(response.message);
+        setMsgVariant('success');
+        setMsgResponse(
+          syncedAtiTrades.length
+            ? `Submitted ATI timesheet & synced ${syncedAtiTrades.length} trade${
+                syncedAtiTrades.length === 1 ? '' : 's'
+              } to the Stocks page.`
+            : response.message
+        );
         resetForm();
-
-        // Invalidate and refetch both queries
         await Promise.all([
           queryClient.invalidateQueries(['calendarData']),
           queryClient.invalidateQueries(['statusUpdates', auth.currentUser?.uid]),
         ]);
       } catch (error) {
-        setMsgResponse(error.message || 'An error occurred while submitting status');
-        console.error('Mutation error:', error);
+        setMsgVariant('danger');
+        setMsgResponse(error.message || 'An error occurred while submitting status.');
       }
     } catch (error) {
-      setMsgResponse('An error occurred while processing your request');
-      console.error('Error posting status:', error);
+      setMsgVariant('danger');
+      setMsgResponse(error.message || 'An error occurred while processing your request.');
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  function getCurrentAvailableDate() {
-    const now = new Date();
-
-    // Get current UTC date
-    const currentUTCDate = new Date();
-    const utcYear = currentUTCDate.getUTCFullYear();
-    const utcMonth = currentUTCDate.getUTCMonth();
-    const utcDay = currentUTCDate.getUTCDate();
-
-    // **FIX: Calculate cutoff as 3:30 AM UTC TODAY (not tomorrow)**
-    const cutoffTimeUTC = new Date(Date.UTC(utcYear, utcMonth, utcDay, 3, 30, 0, 0));
-
-    if (now < cutoffTimeUTC) {
-      const yesterdayUTC = new Date(Date.UTC(utcYear, utcMonth, utcDay - 1));
-      const yesterdayYear = yesterdayUTC.getUTCFullYear();
-      const yesterdayMonth = yesterdayUTC.getUTCMonth();
-      const yesterdayDay = yesterdayUTC.getUTCDate();
-      return `${yesterdayYear}-${String(yesterdayMonth + 1).padStart(2, '0')}-${String(yesterdayDay).padStart(2, '0')}`;
-    } else {
-      return `${utcYear}-${String(utcMonth + 1).padStart(2, '0')}-${String(utcDay).padStart(2, '0')}`;
-    }
-  }
+  const myAtiTrades = statusUpdates?.ati_trades || [];
 
   return (
-    <div className="container">
-      <div className="my-3">
-        <form className="form">
-          <h2>Status Update Form</h2>
+    <div>
+      <div className="tsh-cutoff-strip">
+        <div>
+          <i className="bi bi-clock me-2" />
+          <strong>Cutoff:</strong> Status updates for today ({formatDate(new Date())}) are open
+          until <strong>{getLocalCutoffTimeDisplay(formatDate(new Date()))}</strong> (3:30 AM UTC /
+          9:00 AM IST).
+        </div>
+        <span className="text-muted small">Timezone: {userTimezone}</span>
+      </div>
 
-          <Alert severity="info" sx={{ mb: 2 }}>
-            Status updates are allowed until 3:30 AM UTC the next day (9 AM IST).
-            <div>Detected timezone: {userTimezone}</div>
-            <div>
-              Cutoff time for today ({formatDate(new Date())}):{' '}
-              {getLocalCutoffTimeDisplay(formatDate(new Date()))}
-            </div>
-            <div style={{ fontSize: '0.8rem', color: '#666', marginTop: '4px' }}>
-              (Status updates allowed until 3:30 AM UTC tomorrow, shown in your local timezone)
-            </div>
-          </Alert>
+      {msgResponse && (
+        <div className={`alert alert-${msgVariant} py-2 mb-3`} role="alert">
+          {msgResponse}
+        </div>
+      )}
 
-          <div className="row">
-            <div className="col-12">
-              {formattedData && (
-                <StatusCalendar
-                  data={formattedData}
-                  empName={empName}
-                  selectedDate={calendarSelectedDate}
-                  onDateChange={setCalendarSelectedDate}
-                />
-              )}
-            </div>
+      {showEdit && !isAtiWork && (
+        <div className="alert alert-warning py-2 mb-3" role="alert">
+          <strong>Status already submitted</strong> for <strong>{formValues.subsidary}</strong> on{' '}
+          <strong>{formValues.date}</strong>. Use the edit icon in the table below to update it.
+        </div>
+      )}
+
+      <div className="tsh-top-grid">
+        <div className="tsh-card">
+          <div className="mb-3">
+            <h5 className="tsh-card-title mb-1">Daily Status &amp; Work Log</h5>
+            <p className="tsh-card-sub mb-0">
+              Select your subsidiary. Choosing <strong>ATI</strong> unlocks direct stock trade
+              logging (India &amp; US) that syncs automatically to the Stocks page.
+            </p>
           </div>
 
-          {msgResponse && (
-            <div className="alert alert-info" role="alert">
-              {msgResponse}
-            </div>
-          )}
-
-          {showEdit && (
-            <div
-              className="alert alert-warning"
-              role="alert"
-              style={{
-                marginBottom: '16px',
-                border: '2px solid #ffc107',
-                backgroundColor: '#fff3cd',
-                color: '#856404',
-                padding: '12px 16px',
-                borderRadius: '4px',
-              }}
-            >
-              <div style={{ fontWeight: 'bold', marginBottom: '8px', fontSize: '16px' }}>
-                ⚠️ Status Already Submitted
-              </div>
-              <div style={{ marginBottom: '8px' }}>
-                A status for <strong>{formValues.subsidary}</strong> on{' '}
-                <strong>{formValues.date}</strong> has already been submitted.
-              </div>
-              <div style={{ fontSize: '0.9rem', marginTop: '8px', fontStyle: 'italic' }}>
-                Please use the pencil edit icon in the Status Table below to edit this status.
-              </div>
-            </div>
-          )}
-
-          <div className="row mb-3">
-            <div className="col-12 text-center">
-              <h4 className="text-primary mb-0">
-                <i className="fas fa-plus-circle me-2"></i>
-                Update your status here
-              </h4>
-            </div>
-          </div>
-
-          <Grid container spacing={2}>
-            <Grid item xs={12} sm={6}>
-              <TextField
-                fullWidth
-                label="User Name"
-                name="user_name"
-                value={formValues.user_name}
-                onChange={handleChange}
-                disabled={true}
-                variant="outlined"
-              />
-            </Grid>
-            <Grid item xs={12} sm={6}>
-              <FormControl fullWidth error={!!fieldErrors.subsidary}>
-                <InputLabel>Subsidiary</InputLabel>
-                <Select
-                  name="subsidary"
-                  value={formValues.subsidary}
-                  onChange={handleChange}
-                  disabled={isSubsidiariesLoading}
-                >
-                  {availableSubsidiaries.map(sub => (
-                    <MenuItem key={sub.id || sub.subsidiaryName || sub.subName} value={sub.subName}>
-                      {sub.subName}
-                    </MenuItem>
-                  ))}
-                </Select>
-                {fieldErrors.subsidary && <FormHelperText>{fieldErrors.subsidary}</FormHelperText>}
-              </FormControl>
-            </Grid>
-            <Grid item xs={12} sm={formValues.leave ? 4 : 6}>
-              <TextField
-                fullWidth
-                label={formValues.leave ? 'Start Date' : 'Date'}
-                type="date"
-                name="date"
-                value={formValues.date}
-                onChange={handleChange}
-                disabled={disableInputs}
-                InputLabelProps={{ shrink: true }}
-                variant="outlined"
-                inputProps={{
-                  min: getCurrentAvailableDate(),
-                }}
-                error={!!fieldErrors.date}
-                helperText={fieldErrors.date || (formValues.leave ? 'First day of your leave' : '')}
-              />
-            </Grid>
-            {formValues.leave && (
-              <Grid item xs={12} sm={4}>
+          <form onSubmit={handleSubmit}>
+            <Grid container spacing={2}>
+              <Grid item xs={12} sm={6}>
                 <TextField
                   fullWidth
-                  label="End Date (Optional)"
+                  size="small"
+                  label="Employee Name"
+                  name="user_name"
+                  value={formValues.user_name}
+                  onChange={handleChange}
+                  disabled
+                  variant="outlined"
+                />
+              </Grid>
+              <Grid item xs={12} sm={6}>
+                <FormControl fullWidth size="small" error={!!fieldErrors.subsidary}>
+                  <InputLabel>Subsidiary</InputLabel>
+                  <Select
+                    label="Subsidiary"
+                    name="subsidary"
+                    value={formValues.subsidary}
+                    onChange={handleChange}
+                    disabled={isSubsidiariesLoading}
+                  >
+                    {availableSubsidiaries.map(sub => (
+                      <MenuItem
+                        key={sub.id || sub.subsidiaryName || sub.subName}
+                        value={sub.subName}
+                      >
+                        {sub.subName}
+                      </MenuItem>
+                    ))}
+                  </Select>
+                  {fieldErrors.subsidary && (
+                    <FormHelperText>{fieldErrors.subsidary}</FormHelperText>
+                  )}
+                </FormControl>
+              </Grid>
+
+              <Grid item xs={12} sm={formValues.leave ? 4 : 6}>
+                <TextField
+                  fullWidth
+                  size="small"
+                  label={formValues.leave ? 'Start Date' : 'Date'}
                   type="date"
-                  name="endDate"
-                  value={formValues.endDate}
+                  name="date"
+                  value={formValues.date}
                   onChange={handleChange}
                   disabled={disableInputs}
                   InputLabelProps={{ shrink: true }}
                   variant="outlined"
-                  inputProps={{
-                    min: formValues.date || getCurrentAvailableDate(),
-                  }}
-                  error={!!fieldErrors.endDate}
+                  inputProps={{ min: getCurrentAvailableDate() }}
+                  error={!!fieldErrors.date}
                   helperText={
-                    fieldErrors.endDate || 'Leave empty for single day, or select last day of leave'
+                    fieldErrors.date || (formValues.leave ? 'First day of your leave' : '')
                   }
                 />
               </Grid>
-            )}
-            <Grid item xs={12} sm={formValues.leave ? 4 : 6}>
-              <TextField
-                select
-                fullWidth
-                label="Leave"
-                name="leave"
-                value={formValues.leave}
-                onChange={handleChange}
-                disabled={false}
-                variant="outlined"
-              >
-                <MenuItem value={true}>Yes</MenuItem>
-                <MenuItem value={false}>No</MenuItem>
-              </TextField>
-            </Grid>
 
-            {!formValues.leave && (
-              <Grid item xs={12}>
-                <Autocomplete
-                  multiple
-                  options={myTickets || []}
-                  loading={myTickets === null && !ticketsError}
-                  value={pickedTickets}
-                  onChange={(_, value) => {
-                    setFormValues(prev => ({ ...prev, tickets: value }));
-                    if (fieldErrors.tickets) {
-                      setFieldErrors(prev => ({ ...prev, tickets: undefined }));
+              {formValues.leave && (
+                <Grid item xs={12} sm={4}>
+                  <TextField
+                    fullWidth
+                    size="small"
+                    label="End Date (Optional)"
+                    type="date"
+                    name="endDate"
+                    value={formValues.endDate}
+                    onChange={handleChange}
+                    disabled={disableInputs}
+                    InputLabelProps={{ shrink: true }}
+                    variant="outlined"
+                    inputProps={{ min: formValues.date || getCurrentAvailableDate() }}
+                    error={!!fieldErrors.endDate}
+                    helperText={
+                      fieldErrors.endDate || 'Leave empty for single day, or pick last day'
                     }
-                  }}
-                  isOptionEqualToValue={(a, b) => a.id === b.id}
-                  getOptionLabel={t => `${t.key} · ${t.title}`}
-                  renderOption={(props, t) => (
-                    <li {...props} key={t.id}>
-                      <strong className="me-2">{t.key}</strong>
-                      <span className="flex-grow-1">{t.title}</span>
-                      <span className="text-muted small ms-2">
-                        {STAGES.find(s => s.id === t.status)?.label || t.status}
-                      </span>
-                    </li>
-                  )}
-                  renderTags={(value, getTagProps) =>
-                    value.map((t, index) => (
-                      <Chip
-                        {...getTagProps({ index })}
-                        key={t.id}
-                        size="small"
-                        label={`${t.key} · ${t.title}`}
-                      />
-                    ))
-                  }
-                  noOptionsText="No tickets are assigned to you"
-                  renderInput={params => (
-                    <TextField
-                      {...params}
-                      label="Tickets worked on *"
-                      placeholder={pickedTickets.length ? '' : 'Pick the tickets you worked on'}
-                      error={!!fieldErrors.tickets || !!ticketsError}
-                      helperText={
-                        fieldErrors.tickets ||
-                        (ticketsError
-                          ? `Couldn't load your tickets (${ticketsError}).`
-                          : myTickets && myTickets.length === 0
-                            ? 'No tickets are assigned to you. Ask your lead to assign your work on the Jira board before submitting.'
-                            : 'Required — tickets assigned to you that are open or were finished in the last 7 days.')
+                  />
+                </Grid>
+              )}
+
+              <Grid item xs={12} sm={formValues.leave ? 4 : 6}>
+                <TextField
+                  select
+                  fullWidth
+                  size="small"
+                  label="Leave"
+                  name="leave"
+                  value={formValues.leave}
+                  onChange={handleChange}
+                  variant="outlined"
+                >
+                  <MenuItem value={true}>Yes</MenuItem>
+                  <MenuItem value={false}>No</MenuItem>
+                </TextField>
+              </Grid>
+
+              {isAtiWork && (
+                <Grid item xs={12}>
+                  <AtiTradeSection
+                    trades={atiTrades}
+                    onChange={next => {
+                      setAtiTrades(next);
+                      if (atiError) setAtiError('');
+                    }}
+                    companies={dbCompanies}
+                    defaultDate={formValues.date || getCurrentAvailableDate()}
+                    error={atiError}
+                  />
+                </Grid>
+              )}
+
+              {!formValues.leave && (
+                <Grid item xs={12}>
+                  <Autocomplete
+                    multiple
+                    size="small"
+                    options={myTickets || []}
+                    loading={myTickets === null && !ticketsError}
+                    value={pickedTickets}
+                    onChange={(_, value) => {
+                      setFormValues(prev => ({ ...prev, tickets: value }));
+                      if (fieldErrors.tickets) {
+                        setFieldErrors(prev => ({ ...prev, tickets: undefined }));
                       }
-                    />
-                  )}
+                    }}
+                    isOptionEqualToValue={(a, b) => a.id === b.id}
+                    getOptionLabel={t => `${t.key} · ${t.title}`}
+                    renderOption={(props, t) => (
+                      <li {...props} key={t.id}>
+                        <strong className="me-2">{t.key}</strong>
+                        <span className="flex-grow-1">{t.title}</span>
+                        <span className="text-muted small ms-2">
+                          {STAGES.find(s => s.id === t.status)?.label || t.status}
+                        </span>
+                      </li>
+                    )}
+                    renderTags={(value, getTagProps) =>
+                      value.map((t, index) => (
+                        <Chip
+                          {...getTagProps({ index })}
+                          key={t.id}
+                          size="small"
+                          label={`${t.key} · ${t.title}`}
+                        />
+                      ))
+                    }
+                    noOptionsText="No tickets are assigned to you"
+                    renderInput={params => (
+                      <TextField
+                        {...params}
+                        label={
+                          isAtiWork ? 'Tickets worked on (optional for ATI)' : 'Tickets worked on *'
+                        }
+                        placeholder={pickedTickets.length ? '' : 'Pick the tickets you worked on'}
+                        error={!!fieldErrors.tickets || (!isAtiWork && !!ticketsError)}
+                        helperText={
+                          fieldErrors.tickets ||
+                          (isAtiWork
+                            ? 'Optional for ATI trade logs.'
+                            : ticketsError
+                              ? `Couldn't load your tickets (${ticketsError}).`
+                              : myTickets && myTickets.length === 0
+                                ? 'No tickets are assigned to you. Ask your lead to assign your work on the Jira board before submitting.'
+                                : 'Required — tickets assigned to you that are open or finished in the last 7 days.')
+                        }
+                      />
+                    )}
+                  />
+                </Grid>
+              )}
+
+              <Grid item xs={12}>
+                <TextField
+                  fullWidth
+                  size="small"
+                  label={
+                    isAtiWork
+                      ? 'Summary / Notes (optional — auto-filled from trades)'
+                      : 'Description'
+                  }
+                  name="description"
+                  value={formValues.description}
+                  onChange={handleChange}
+                  multiline
+                  rows={isAtiWork ? 2 : 4}
+                  variant="outlined"
+                  error={!!fieldErrors.description}
+                  helperText={fieldErrors.description}
+                  placeholder={
+                    formValues.leave
+                      ? 'Please provide a reason for your leave (required)…'
+                      : isAtiWork
+                        ? 'Optional extra notes (leave blank to auto-summarize your trades)…'
+                        : 'Describe what you worked on today (required)…'
+                  }
                 />
               </Grid>
-            )}
-
-            {renderSubsidaryFields()}
-
-            <Grid item xs={12}>
-              <TextField
-                fullWidth
-                label="Description"
-                name="description"
-                value={formValues.description}
-                onChange={handleChange}
-                disabled={false}
-                multiline
-                rows={4}
-                variant="outlined"
-                error={!!fieldErrors.description}
-                helperText={fieldErrors.description}
-                placeholder={
-                  formValues.leave
-                    ? 'Please provide a reason for your leave (required)...'
-                    : 'Please provide a description (required)...'
-                }
-              />
             </Grid>
-          </Grid>
 
-          <div className="col-12 d-flex justify-content-center gap-3 py-2">
-            <button
-              type="submit"
-              className="btn btn-primary"
-              onClick={handleSubmit}
-              disabled={!canSubmit() || showEdit}
-            >
-              {isSubmitting ? 'Submitting...' : 'Submit Status'}
-            </button>
-          </div>
-        </form>
-
-        <div className="row my-4">
-          <div className="col-12">
-            <StatusTable
-              statusUpdates={statusUpdates?.status_updates || []}
-              isUpdateAllowed={isUpdateAllowed}
-              userTimezone={userTimezone}
-              updateMutation={updateMutation}
-              subsidaryOptions={activeSubsidiaries.map(sub => sub.subName)}
-            />
-          </div>
+            <div className="d-flex justify-content-end gap-2 mt-3">
+              <button
+                type="submit"
+                className="btn btn-primary"
+                disabled={!canSubmit() || (showEdit && !isAtiWork)}
+              >
+                {isSubmitting
+                  ? 'Submitting…'
+                  : isAtiWork
+                    ? `Submit ATI Trades (${atiTrades.length}) & Sync to Stocks`
+                    : 'Submit Status'}
+              </button>
+            </div>
+          </form>
         </div>
+
+        <div className="tsh-card">
+          <div className="mb-2">
+            <h5 className="tsh-card-title mb-1">Attendance Calendar</h5>
+            <p className="tsh-card-sub mb-0">Click a date to view or file status.</p>
+          </div>
+          {formattedData && (
+            <StatusCalendar
+              data={formattedData}
+              empName={empName}
+              selectedDate={calendarSelectedDate}
+              onDateChange={setCalendarSelectedDate}
+            />
+          )}
+        </div>
+      </div>
+
+      {myAtiTrades.length > 0 && (
+        <AtiPayoutSummary
+          trades={myAtiTrades}
+          livePrices={livePrices}
+          title={`My ATI Trading P&L & Payout${fullName ? ` · ${fullName}` : ''}`}
+        />
+      )}
+
+      <div className="tsh-card">
+        <div className="mb-3">
+          <h5 className="tsh-card-title mb-1">My Submitted Timesheets</h5>
+          <p className="tsh-card-sub mb-0">
+            History of your daily statuses, Jira tickets, and ATI trade logs.
+          </p>
+        </div>
+        <StatusTable
+          statusUpdates={statusUpdates?.status_updates || []}
+          isUpdateAllowed={isUpdateAllowed}
+          userTimezone={userTimezone}
+          updateMutation={updateMutation}
+          subsidaryOptions={activeSubsidiaries.map(sub => sub.subName)}
+        />
       </div>
     </div>
   );

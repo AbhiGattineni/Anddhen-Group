@@ -6,6 +6,13 @@ import {
   dayStr,
   addDays,
 } from 'src/services/timesheet/teamStatus';
+import { useLivePrices } from 'src/services/stocks/livePrices';
+import {
+  computeAtiSummary,
+  extractAtiTradesFromStatuses,
+  formatAtiTradesSummary,
+} from 'src/services/stocks/atiPayout';
+import AtiPayoutSummary from './AtiPayoutSummary';
 import './Timesheet.css';
 
 const RANGES = [
@@ -23,12 +30,25 @@ const fmtDay = d => {
   });
 };
 
+const SYM = { INR: '₹', USD: '$' };
+const fmtMoney = (val, cur, signed = false) => {
+  const n = Number(val) || 0;
+  const sym = SYM[cur] || `${cur} `;
+  const abs = Math.abs(n).toLocaleString(undefined, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+  if (n < 0) return `−${sym}${abs}`;
+  if (signed && n > 0) return `+${sym}${abs}`;
+  return `${sym}${abs}`;
+};
+
 const csvCell = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
 
 /**
  * Team Timesheets — the daily statuses everyone has filed, with the tickets
- * they worked on. For admins and managers (holders of the Team Timesheets
- * card); firestore.rules keep everyone else to their own.
+ * they worked on and ATI trade P&L / 20% post-tax payout tracking by real
+ * employee name. For admins and managers (holders of the Team Timesheets card).
  */
 export default function TeamTimesheets() {
   const today = dayStr();
@@ -39,6 +59,7 @@ export default function TeamTimesheets() {
   const [rows, setRows] = useState(null);
   const [people, setPeople] = useState([]);
   const [error, setError] = useState('');
+  const livePrices = useLivePrices();
 
   const load = useCallback(async () => {
     if (!from || !to || from > to) return;
@@ -83,7 +104,10 @@ export default function TeamTimesheets() {
           r.description.toLowerCase().includes(q) ||
           r.name.toLowerCase().includes(q) ||
           r.subsidiary.toLowerCase().includes(q) ||
-          r.tickets.some(t => `${t.key} ${t.title}`.toLowerCase().includes(q)))
+          r.tickets.some(t => `${t.key} ${t.title}`.toLowerCase().includes(q)) ||
+          (r.atiTrades || []).some(t =>
+            `${t.ticker} ${t.companyName || ''}`.toLowerCase().includes(q)
+          ))
     );
   }, [rows, person, search]);
 
@@ -97,16 +121,45 @@ export default function TeamTimesheets() {
           const mine = (rows || []).filter(r => r.uid === p.uid);
           const filed = new Set(mine.map(r => r.date));
           const tickets = new Set(mine.flatMap(r => r.tickets.map(t => t.key)));
+          const atiTradeCount = mine.reduce((n, r) => n + (r.atiTrades?.length || 0), 0);
           return {
             ...p,
             worked: new Set(mine.filter(r => !r.leave).map(r => r.date)).size,
             leave: new Set(mine.filter(r => r.leave).map(r => r.date)).size,
             tickets: tickets.size,
+            atiTradeCount,
             last: mine[0]?.date || '',
             missing: p.expected ? days.filter(d => !filed.has(d)) : [],
           };
         }),
     [everyone, rows, days, person]
+  );
+
+  // ATI Trader P&L & Payout grouped by real employee name
+  const atiByTrader = useMemo(() => {
+    const trades = extractAtiTradesFromStatuses(shown);
+    const byUid = new Map();
+    trades.forEach(t => {
+      const key = t.uid || t.employeeName || 'unknown';
+      const entry = byUid.get(key) || {
+        uid: t.uid || key,
+        name: t.employeeName || 'Unknown',
+        trades: [],
+      };
+      entry.trades.push(t);
+      byUid.set(key, entry);
+    });
+    return [...byUid.values()]
+      .map(entry => ({
+        ...entry,
+        summaries: computeAtiSummary(entry.trades, livePrices),
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [shown, livePrices]);
+
+  const selectedPersonTrades = useMemo(
+    () => (person ? extractAtiTradesFromStatuses(shown) : []),
+    [person, shown]
   );
 
   const missingToday =
@@ -116,7 +169,9 @@ export default function TeamTimesheets() {
 
   const downloadCsv = () => {
     const lines = [
-      ['Date', 'Employee', 'Subsidiary', 'Type', 'Tickets', 'Description'].map(csvCell).join(','),
+      ['Date', 'Employee', 'Subsidiary', 'Type', 'Tickets', 'ATI Trades', 'Description']
+        .map(csvCell)
+        .join(','),
       ...shown.map(r =>
         [
           r.date,
@@ -124,6 +179,7 @@ export default function TeamTimesheets() {
           r.subsidiary,
           r.leave ? 'Leave' : 'Work',
           r.tickets.map(t => `${t.key} ${t.title}`).join('; '),
+          formatAtiTradesSummary(r.atiTrades),
           r.description,
         ]
           .map(csvCell)
@@ -143,7 +199,8 @@ export default function TeamTimesheets() {
       <div className="py-3">
         <h1 className="tsh-title h3">Team Timesheets</h1>
         <p className="tsh-subtitle">
-          Daily statuses your team has submitted, with the tickets they worked on.
+          Daily statuses your team has submitted, with Jira tickets and ATI trade P&amp;L / payout
+          tracking by employee name.
         </p>
       </div>
 
@@ -201,7 +258,7 @@ export default function TeamTimesheets() {
         <input
           className="form-control form-control-sm"
           style={{ maxWidth: 240 }}
-          placeholder="Search work, tickets…"
+          placeholder="Search work, tickets, stocks…"
           value={search}
           onChange={e => setSearch(e.target.value)}
           aria-label="Search"
@@ -230,111 +287,227 @@ export default function TeamTimesheets() {
         <div className="text-muted py-4">Loading timesheets…</div>
       ) : (
         <>
-          <h2 className="h6 mt-3">Summary</h2>
-          <div className="table-responsive">
-            <table className="table table-sm align-middle tt-summary">
-              <thead>
-                <tr>
-                  <th>Employee</th>
-                  <th className="text-end">Days worked</th>
-                  <th className="text-end">Leave</th>
-                  <th className="text-end">Tickets</th>
-                  <th>Last submitted</th>
-                  <th>Missing (Mon–Fri)</th>
-                </tr>
-              </thead>
-              <tbody>
-                {summary.length === 0 && (
-                  <tr>
-                    <td colSpan={6} className="text-muted">
-                      Nobody has submitted a timesheet in this range.
-                    </td>
-                  </tr>
-                )}
-                {summary.map(p => (
-                  <tr key={p.uid}>
-                    <td>
-                      <button
-                        type="button"
-                        className="btn btn-link btn-sm p-0"
-                        onClick={() => setPerson(person === p.uid ? '' : p.uid)}
-                      >
-                        {p.name}
-                      </button>
-                    </td>
-                    <td className="text-end">{p.worked}</td>
-                    <td className="text-end">{p.leave}</td>
-                    <td className="text-end">{p.tickets}</td>
-                    <td>{p.last ? fmtDay(p.last) : <span className="text-muted">—</span>}</td>
-                    <td>
-                      {!p.expected ? (
-                        <span className="text-muted small">not on Timesheet</span>
-                      ) : p.missing.length === 0 ? (
-                        <span className="text-success small">none</span>
-                      ) : (
-                        <span
-                          className="text-danger small"
-                          title={p.missing.map(fmtDay).join(', ')}
-                        >
-                          {p.missing.length} day{p.missing.length === 1 ? '' : 's'}
-                        </span>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          {atiByTrader.length > 0 && (
+            <div className="tsh-card">
+              <h2 className="h6 mb-1">
+                <i className="bi bi-cash-coin me-2 text-primary" />
+                ATI Trader Performance &amp; Payout (20% after 15% tax)
+              </h2>
+              <p className="tsh-card-sub mb-3">
+                Tracked under each part-timer&apos;s real name (public Stocks page stays under
+                aliases). Paid deductions will apply automatically once linked to Transactions.
+              </p>
+              <div className="table-responsive">
+                <table className="table table-sm align-middle mb-0">
+                  <thead>
+                    <tr>
+                      <th>Employee</th>
+                      <th>Currency</th>
+                      <th className="text-end">Trades</th>
+                      <th className="text-end">Realized P&amp;L</th>
+                      <th className="text-end">Unrealized P&amp;L</th>
+                      <th className="text-end">15% Tax (Realized)</th>
+                      <th className="text-end">20% Payout (Realized)</th>
+                      <th className="text-end">Total Est. Payout</th>
+                      <th className="text-end">Paid</th>
+                      <th className="text-end">Balance Due</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {atiByTrader.flatMap(trader =>
+                      trader.summaries.map(s => (
+                        <tr key={`${trader.uid}-${s.currency}`}>
+                          <td>
+                            <button
+                              type="button"
+                              className="btn btn-link btn-sm p-0 fw-semibold"
+                              onClick={() => setPerson(person === trader.uid ? '' : trader.uid)}
+                            >
+                              {trader.name}
+                            </button>
+                          </td>
+                          <td>
+                            <span className="badge bg-light text-dark border">{s.currency}</span>
+                          </td>
+                          <td className="text-end tabular-nums">{s.tradeCount}</td>
+                          <td
+                            className={`text-end tabular-nums ${
+                              s.realized.grossProfit > 0
+                                ? 'text-success'
+                                : s.realized.grossProfit < 0
+                                  ? 'text-danger'
+                                  : ''
+                            }`}
+                          >
+                            {fmtMoney(s.realized.grossProfit, s.currency, true)}
+                          </td>
+                          <td
+                            className={`text-end tabular-nums ${
+                              s.unrealized.grossProfit > 0
+                                ? 'text-success'
+                                : s.unrealized.grossProfit < 0
+                                  ? 'text-danger'
+                                  : ''
+                            }`}
+                          >
+                            {fmtMoney(s.unrealized.grossProfit, s.currency, true)}
+                          </td>
+                          <td className="text-end tabular-nums">
+                            {fmtMoney(s.realized.tax, s.currency)}
+                          </td>
+                          <td className="text-end tabular-nums fw-semibold text-primary">
+                            {fmtMoney(s.realized.payout, s.currency)}
+                          </td>
+                          <td className="text-end tabular-nums">
+                            {fmtMoney(s.total.payout, s.currency)}
+                          </td>
+                          <td className="text-end tabular-nums text-muted">
+                            {fmtMoney(s.realized.paid, s.currency)}
+                          </td>
+                          <td className="text-end tabular-nums fw-bold">
+                            {fmtMoney(s.realized.balanceDue, s.currency)}
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
 
-          <h2 className="h6 mt-4">
-            Entries <span className="text-muted fw-normal">({shown.length})</span>
-          </h2>
-          {shown.length === 0 ? (
-            <p className="text-muted">No timesheets match.</p>
-          ) : (
+          {person && selectedPersonTrades.length > 0 && (
+            <AtiPayoutSummary
+              trades={selectedPersonTrades}
+              livePrices={livePrices}
+              title={`ATI Position Breakdown · ${everyone.find(p => p.uid === person)?.name || 'Employee'}`}
+            />
+          )}
+
+          <div className="tsh-card">
+            <h2 className="h6 mb-3">Summary</h2>
             <div className="table-responsive">
-              <table className="table table-sm tt-entries">
+              <table className="table table-sm align-middle tt-summary mb-0">
                 <thead>
                   <tr>
-                    <th>Date</th>
                     <th>Employee</th>
-                    <th>Subsidiary</th>
-                    <th>Tickets</th>
-                    <th>Work done</th>
+                    <th className="text-end">Days worked</th>
+                    <th className="text-end">Leave</th>
+                    <th className="text-end">Tickets</th>
+                    <th className="text-end">ATI Trades</th>
+                    <th>Last submitted</th>
+                    <th>Missing (Mon–Fri)</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {shown.map(r => (
-                    <tr key={r.id}>
-                      <td className="text-nowrap">{fmtDay(r.date)}</td>
-                      <td className="text-nowrap">{r.name}</td>
-                      <td>{r.subsidiary}</td>
+                  {summary.length === 0 && (
+                    <tr>
+                      <td colSpan={7} className="text-muted">
+                        Nobody has submitted a timesheet in this range.
+                      </td>
+                    </tr>
+                  )}
+                  {summary.map(p => (
+                    <tr key={p.uid}>
                       <td>
-                        {r.leave ? (
-                          <span className="badge bg-secondary">Leave</span>
-                        ) : r.tickets.length ? (
-                          <div className="tt-tickets">
-                            {r.tickets.map(t => (
-                              <span key={t.id || t.key} className="tt-ticket" title={t.title}>
-                                <strong>{t.key}</strong> {t.title}
-                              </span>
-                            ))}
-                          </div>
-                        ) : /^https?:\/\//i.test(r.ticketLink) ? (
-                          <a href={r.ticketLink} target="_blank" rel="noopener noreferrer">
-                            link
-                          </a>
+                        <button
+                          type="button"
+                          className="btn btn-link btn-sm p-0"
+                          onClick={() => setPerson(person === p.uid ? '' : p.uid)}
+                        >
+                          {p.name}
+                        </button>
+                      </td>
+                      <td className="text-end">{p.worked}</td>
+                      <td className="text-end">{p.leave}</td>
+                      <td className="text-end">{p.tickets}</td>
+                      <td className="text-end">{p.atiTradeCount || '—'}</td>
+                      <td>{p.last ? fmtDay(p.last) : <span className="text-muted">—</span>}</td>
+                      <td>
+                        {!p.expected ? (
+                          <span className="text-muted small">not on Timesheet</span>
+                        ) : p.missing.length === 0 ? (
+                          <span className="text-success small">none</span>
                         ) : (
-                          <span className="text-muted small">—</span>
+                          <span
+                            className="text-danger small"
+                            title={p.missing.map(fmtDay).join(', ')}
+                          >
+                            {p.missing.length} day{p.missing.length === 1 ? '' : 's'}
+                          </span>
                         )}
                       </td>
-                      <td className="tt-desc">{r.description}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-          )}
+          </div>
+
+          <div className="tsh-card">
+            <h2 className="h6 mb-3">
+              Entries <span className="text-muted fw-normal">({shown.length})</span>
+            </h2>
+            {shown.length === 0 ? (
+              <p className="text-muted mb-0">No timesheets match.</p>
+            ) : (
+              <div className="table-responsive">
+                <table className="table table-sm tt-entries mb-0">
+                  <thead>
+                    <tr>
+                      <th>Date</th>
+                      <th>Employee</th>
+                      <th>Subsidiary</th>
+                      <th>Tickets / ATI Trades</th>
+                      <th>Work done</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {shown.map(r => (
+                      <tr key={r.id}>
+                        <td className="text-nowrap">{fmtDay(r.date)}</td>
+                        <td className="text-nowrap">{r.name}</td>
+                        <td>{r.subsidiary}</td>
+                        <td>
+                          {r.leave ? (
+                            <span className="badge bg-secondary">Leave</span>
+                          ) : (
+                            <div className="tt-tickets">
+                              {r.tickets.map(t => (
+                                <span key={t.id || t.key} className="tt-ticket" title={t.title}>
+                                  <strong>{t.key}</strong> {t.title}
+                                </span>
+                              ))}
+                              {(r.atiTrades || []).map((t, i) => (
+                                <span
+                                  key={t.tradeId || `${t.ticker}-${i}`}
+                                  className={`tt-trade-pill ${t.side === 'sell' ? 'sell' : 'buy'}`}
+                                  title={t.companyName || t.ticker}
+                                >
+                                  {String(t.side || 'buy').toUpperCase()} {t.quantity} {t.ticker} @{' '}
+                                  {t.currency} {t.price}
+                                </span>
+                              ))}
+                              {!r.tickets.length &&
+                                !(r.atiTrades && r.atiTrades.length) &&
+                                (/^https?:\/\//i.test(r.ticketLink) ? (
+                                  <a href={r.ticketLink} target="_blank" rel="noopener noreferrer">
+                                    link
+                                  </a>
+                                ) : (
+                                  <span className="text-muted small">—</span>
+                                ))}
+                            </div>
+                          )}
+                        </td>
+                        <td className="tt-desc">{r.description}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
         </>
       )}
     </div>

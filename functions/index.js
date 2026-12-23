@@ -30,6 +30,8 @@ try {
   /* older/newer versions may not expose this */
 }
 const YF_OPTS = { validateResult: false };
+const YF_BROWSER_UA =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
 // Yahoo rate-limits datacenter IPs; retry a couple of times on 429/transient errors.
 async function yfRetry(fn, attempts = 3) {
@@ -346,19 +348,40 @@ exports.companyProfiles = onCall({ timeoutSeconds: 120 }, async request => {
 
 /**
  * searchSymbols — typeahead company/ticker search across US + India (and other)
- * exchanges via Yahoo Finance (yahoo-finance2, NO API key). Ranks US + India first.
+ * exchanges via Yahoo Finance's direct unauthenticated search endpoint (no crumb,
+ * no API key, avoids yahoo-finance2 HTTP 429 on Cloud Functions). Ranks India
+ * and US exchanges first.
  */
 exports.searchSymbols = onCall(async request => {
   requireAuth(request);
-  const q = ((request.data && request.data.query) || '').trim();
+  const q = ((request.data && request.data.query) || '').trim().slice(0, 60);
   if (q.length < 2) return { results: [] };
 
-  let res;
-  try {
-    res = await yfRetry(() => yahooFinance.search(q, { quotesCount: 20, newsCount: 0 }, YF_OPTS));
-  } catch (e) {
-    console.error('searchSymbols yahoo error:', e && (e.stack || e.message || e));
-    throw new HttpsError('internal', `Search failed: ${e.message || e}`);
+  const hosts = ['query2.finance.yahoo.com', 'query1.finance.yahoo.com'];
+  let res = null;
+  let lastErr = null;
+  for (let i = 0; i < hosts.length; i += 1) {
+    const url =
+      `https://${hosts[i]}/v1/finance/search?quotesCount=20&newsCount=0&listsCount=0` +
+      `&q=${encodeURIComponent(q)}`;
+    try {
+      const r = await fetch(url, {
+        headers: { 'User-Agent': YF_BROWSER_UA },
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!r.ok) throw new Error(`upstream ${r.status}`);
+      res = await r.json();
+      break;
+    } catch (e) {
+      lastErr = e;
+    }
+  }
+  if (!res) {
+    console.error('searchSymbols yahoo error:', lastErr && (lastErr.stack || lastErr.message));
+    throw new HttpsError(
+      'unavailable',
+      `Search failed: ${(lastErr && lastErr.message) || 'Yahoo Finance unavailable'}`
+    );
   }
 
   // Map Yahoo exchange codes to friendly labels (India: NSI=NSE, BSE; US: NMS/NGM=NASDAQ, NYQ=NYSE).
@@ -368,22 +391,46 @@ exports.searchSymbols = onCall(async request => {
     NCM: 'NASDAQ',
     NYQ: 'NYSE',
     PCX: 'NYSE',
+    ASE: 'AMEX',
     NSI: 'NSE',
     BSE: 'BSE',
   };
-  const PRIORITY = ['NSE', 'BSE', 'NASDAQ', 'NYSE'];
+  const PRIORITY = ['NSE', 'BSE', 'NASDAQ', 'NYSE', 'AMEX'];
   const rank = ex => {
     const i = PRIORITY.indexOf(ex);
     return i === -1 ? 99 : i;
   };
+  const inferMarket = (symbol, exchange) => {
+    const s = String(symbol || '').toUpperCase();
+    if (s.endsWith('.NS') || s.endsWith('.BO') || exchange === 'NSE' || exchange === 'BSE') {
+      return { market: 'IN', currency: 'INR', ticker: s.replace(/\.(NS|BO)$/, '') };
+    }
+    if (!s.includes('.') && ['NASDAQ', 'NYSE', 'AMEX'].includes(exchange)) {
+      return { market: 'US', currency: 'USD', ticker: s };
+    }
+    return {
+      market: s.includes('.') ? 'OTHER' : 'US',
+      currency: s.includes('.') ? '' : 'USD',
+      ticker: s.split('.')[0],
+    };
+  };
+
   const results = (res.quotes || [])
     .filter(x => x.symbol && x.quoteType !== 'ALTSYMBOL')
-    .map(x => ({
-      symbol: x.symbol,
-      name: x.shortname || x.longname || x.symbol,
-      exchange: LABEL[x.exchange] || x.exchDisp || x.exchange || '',
-      currency: '',
-    }))
+    .map(x => {
+      const exchange = LABEL[x.exchange] || x.exchDisp || x.exchange || '';
+      const meta = inferMarket(x.symbol, exchange);
+      return {
+        symbol: String(x.symbol).toUpperCase(),
+        ticker: meta.ticker,
+        name: x.shortname || x.longname || x.symbol,
+        exchange,
+        market: meta.market,
+        currency: meta.currency,
+        sector: x.sectorDisp || x.sector || '',
+        type: x.typeDisp || x.quoteType || '',
+      };
+    })
     .sort((a, b) => rank(a.exchange) - rank(b.exchange));
 
   return { results };
@@ -1006,9 +1053,6 @@ const RATING_RETRY_MS = 24 * 3600 * 1000; // a symbol with no data: try again to
 const RATING_BATCH = 24;
 const RATING_LOCK_MS = 4 * 60 * 1000;
 const DAY_MS = 24 * 3600 * 1000;
-
-const YF_BROWSER_UA =
-  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
 // Unauthenticated Yahoo fundamentals-timeseries fields (no crumb/cookie needed,
 // works reliably from Google Cloud Functions where yahoo-finance2 gets HTTP 429).

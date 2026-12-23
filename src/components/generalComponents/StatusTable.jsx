@@ -141,7 +141,7 @@ const StatusTable = ({
   const hasActiveFilters = filters.startDate || filters.endDate || filters.subsidary;
 
   const baseColumns = ['date', 'subsidary', 'leave', 'description'];
-  const alwaysExclude = ['id', 'user_id', 'user_name', '_id'];
+  const alwaysExclude = ['id', 'user_id', 'user_name', '_id', 'atiTrades'];
 
   const isEmptyOrZero = val => {
     if (val === null || val === undefined || val === '') return true;
