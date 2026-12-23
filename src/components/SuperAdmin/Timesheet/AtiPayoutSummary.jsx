@@ -27,13 +27,28 @@ export default function AtiPayoutSummary({
   trades,
   livePrices,
   paidByCurrency = {},
+  rateOptions = null,
   title = 'ATI Trading P&L & Payout',
-  subtitle = '20% employee payout calculated after 15% tax on profits. Paid amounts will deduct automatically once linked to Transactions.',
+  subtitle = null,
 }) {
   const [expanded, setExpanded] = useState(false);
+  const taxPct = rateOptions?.taxRatePct ?? 15;
+  const payoutPct = rateOptions?.payoutRatePct ?? 20;
+  const effectiveSubtitle =
+    subtitle ??
+    `${payoutPct}% employee payout calculated after ${taxPct}% tax on profits. Paid amounts will deduct automatically once linked to Transactions.`;
+
   const summaries = useMemo(
-    () => computeAtiSummary(trades, livePrices, paidByCurrency),
-    [trades, livePrices, paidByCurrency]
+    () =>
+      computeAtiSummary(
+        trades,
+        livePrices,
+        paidByCurrency,
+        rateOptions
+          ? { taxRate: rateOptions.taxRate, payoutRate: rateOptions.payoutRate }
+          : undefined
+      ),
+    [trades, livePrices, paidByCurrency, rateOptions]
   );
 
   if (!summaries.length) return null;
@@ -43,14 +58,14 @@ export default function AtiPayoutSummary({
       <div className="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
         <div>
           <h6 className="tsh-card-title mb-1">
-            <i className="bi bi-cash-coin me-2 text-primary" />
+            <i className="bi bi-cash-coin me-2 text-indigo" />
             {title}
           </h6>
-          <p className="tsh-card-sub mb-0">{subtitle}</p>
+          <p className="tsh-card-sub mb-0">{effectiveSubtitle}</p>
         </div>
         <button
           type="button"
-          className="btn btn-sm btn-outline-secondary"
+          className="tsh-btn tsh-btn-ghost"
           onClick={() => setExpanded(v => !v)}
         >
           {expanded ? 'Hide positions' : 'Show stock breakdown'}
@@ -60,7 +75,7 @@ export default function AtiPayoutSummary({
       {summaries.map(s => (
         <div key={s.currency} className="ati-ccy-block">
           <div className="ati-ccy-head">
-            <span className="badge bg-primary">{s.currency}</span>
+            <span className="tsh-pill-tag">{s.currency}</span>
             <span className="small text-muted">
               {s.tradeCount} trade{s.tradeCount === 1 ? '' : 's'} ({s.buyCount} buy / {s.sellCount}{' '}
               sell) · {s.openPositions} open position{s.openPositions === 1 ? '' : 's'}
@@ -78,7 +93,7 @@ export default function AtiPayoutSummary({
                 {fmtMoney(s.realized.grossProfit, s.currency, true)}
               </div>
               <div className="ati-metric-sub tabular-nums">
-                15% tax: {fmtMoney(s.realized.tax, s.currency)} · After tax:{' '}
+                {taxPct}% tax: {fmtMoney(s.realized.tax, s.currency)} · After tax:{' '}
                 {fmtMoney(s.realized.afterTaxProfit, s.currency)}
               </div>
             </div>
@@ -99,8 +114,8 @@ export default function AtiPayoutSummary({
             </div>
 
             <div className="ati-metric-box highlight">
-              <div className="ati-metric-label">Realized Payout (20% post-tax)</div>
-              <div className="ati-metric-val tabular-nums text-primary">
+              <div className="ati-metric-label">Realized Payout ({payoutPct}% post-tax)</div>
+              <div className="ati-metric-val tabular-nums text-indigo">
                 {fmtMoney(s.realized.payout, s.currency)}
               </div>
               <div className="ati-metric-sub tabular-nums">
@@ -115,7 +130,7 @@ export default function AtiPayoutSummary({
                 {fmtMoney(s.total.payout, s.currency)}
               </div>
               <div className="ati-metric-sub tabular-nums">
-                Total P&amp;L: {fmtMoney(s.total.grossProfit, s.currency, true)} · 15% tax:{' '}
+                Total P&amp;L: {fmtMoney(s.total.grossProfit, s.currency, true)} · {taxPct}% tax:{' '}
                 {fmtMoney(s.total.tax, s.currency)}
               </div>
             </div>
@@ -190,6 +205,7 @@ AtiPayoutSummary.propTypes = {
   trades: PropTypes.arrayOf(PropTypes.object),
   livePrices: PropTypes.object,
   paidByCurrency: PropTypes.object,
+  rateOptions: PropTypes.object,
   title: PropTypes.string,
   subtitle: PropTypes.string,
 };

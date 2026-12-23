@@ -1,84 +1,382 @@
-/* Timesheet — app design system (blue #3b82f6 / cyan #06b6d4 / indigo #6366f1). */
+/* Timesheet & Team Timesheets — unified slate / indigo design matching Stocks. */
 
 .tsh-wrap {
-  padding: 12px 4px 48px;
-  max-width: 1280px;
+  --t-bg: #f6f7fb;
+  --t-card: #ffffff;
+  --t-surface: #f8fafc;
+  --t-line: #e6e8ef;
+  --t-line-strong: #cbd5e1;
+  --t-ink: #0f172a;
+  --t-muted: #64748b;
+  --t-faint: #94a3b8;
+  --t-accent: #4f46e5;
+  --t-accent-2: #6366f1;
+  --t-accent-soft: #eef2ff;
+  --t-pos: #15803d;
+  --t-pos-soft: #ecfdf3;
+  --t-neg: #b91c1c;
+  --t-neg-soft: #fef2f2;
+  --t-warn: #b45309;
+  --t-warn-soft: #fffbeb;
+  --t-radius: 14px;
+  --t-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 16px rgba(15, 23, 42, 0.05);
+
+  padding: 12px 4px 56px;
+  max-width: 1320px;
+  color: var(--t-ink);
 }
+
+.tsh-wrap .form-control,
+.tsh-wrap .form-select {
+  border-color: var(--t-line);
+  border-radius: 10px;
+  font-size: 0.88rem;
+  color: var(--t-ink);
+  background-color: #ffffff;
+}
+.tsh-wrap .form-control:focus,
+.tsh-wrap .form-select:focus {
+  border-color: var(--t-accent-2);
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.14);
+}
+.text-indigo {
+  color: var(--t-accent) !important;
+}
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Header (mirrors Stocks.css) */
 .tsh-header {
   display: flex;
+  align-items: center;
+  gap: 14px;
   flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 8px 16px;
-  padding: 12px 0 16px;
+  padding: 8px 0 18px;
+}
+.tsh-header-icon {
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--t-accent);
+  color: #ffffff;
+  font-size: 21px;
+  flex-shrink: 0;
+  box-shadow: 0 6px 16px rgba(79, 70, 229, 0.28);
 }
 .tsh-title {
+  font-size: 1.55rem;
   font-weight: 700;
-  letter-spacing: -0.5px;
-  background: linear-gradient(135deg, #3b82f6 0%, #06b6d4 50%, #6366f1 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
+  letter-spacing: -0.02em;
+  color: var(--t-ink);
   margin: 0;
 }
 .tsh-subtitle {
-  color: #4a5568;
-  margin: 4px 0 0;
-  font-size: 0.92rem;
+  color: var(--t-muted);
+  margin: 2px 0 0;
+  font-size: 0.9rem;
+}
+.tsh-kpis {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.tsh-kpi {
+  background: var(--t-card);
+  border: 1px solid var(--t-line);
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-size: 0.84rem;
+  color: var(--t-muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.tsh-kpi strong {
+  color: var(--t-ink);
+}
+.tsh-kpi.accent {
+  background: var(--t-accent-soft);
+  border-color: #c7d2fe;
+  color: #3730a3;
+}
+.tsh-kpi.accent strong {
+  color: #312e81;
 }
 
-/* Remodeled Timesheet cards */
-.tsh-card {
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 12px;
-  padding: 18px 20px;
+/* Segmented Tabs (mirrors Stocks.css) */
+.tsh-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
   margin-bottom: 18px;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+  background: #eceef5;
+  border-radius: 12px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.tsh-tabs::-webkit-scrollbar {
+  display: none;
+}
+.tsh-tab {
+  flex: 1 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 0;
+  background: transparent;
+  color: var(--t-muted);
+  font-weight: 600;
+  font-size: 0.88rem;
+  padding: 9px 16px;
+  border-radius: 9px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+.tsh-tab:hover {
+  color: var(--t-ink);
+}
+.tsh-tab.active {
+  background: var(--t-card);
+  color: var(--t-accent);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
+}
+.tsh-tab-count {
+  font-size: 0.74rem;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(79, 70, 229, 0.1);
+  color: var(--t-accent);
+}
+
+/* Cards */
+.tsh-card {
+  background: var(--t-card);
+  border: 1px solid var(--t-line);
+  border-radius: var(--t-radius);
+  box-shadow: var(--t-shadow);
+  padding: 20px;
+  margin-bottom: 18px;
+}
+.tsh-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 16px;
 }
 .tsh-card-title {
   font-weight: 700;
   font-size: 1rem;
-  color: #0f172a;
+  margin: 0;
+  color: var(--t-ink);
 }
 .tsh-card-sub {
-  font-size: 0.82rem;
-  color: #64748b;
-}
-.tsh-cutoff-strip {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 16px;
-  background: #f0f9ff;
-  border: 1px solid #bae6fd;
-  color: #0c4a6e;
-  border-radius: 10px;
-  padding: 10px 14px;
   font-size: 0.84rem;
-  margin-bottom: 16px;
+  color: var(--t-muted);
+  margin: 3px 0 0;
 }
-.tsh-top-grid {
+.tsh-label {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--t-muted);
+  margin-bottom: 5px;
+}
+
+/* Buttons */
+.tsh-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font-weight: 600;
+  font-size: 0.85rem;
+  padding: 8px 15px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+.tsh-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.tsh-btn-primary {
+  background: var(--t-accent);
+  color: #ffffff;
+  box-shadow: 0 2px 8px rgba(79, 70, 229, 0.25);
+}
+.tsh-btn-primary:hover:not(:disabled) {
+  background: #4338ca;
+}
+.tsh-btn-ghost {
+  background: #ffffff;
+  border-color: var(--t-line);
+  color: var(--t-ink);
+}
+.tsh-btn-ghost:hover:not(:disabled) {
+  background: var(--t-surface);
+  border-color: var(--t-line-strong);
+}
+.tsh-btn.btn-xs {
+  padding: 4px 10px;
+  font-size: 0.78rem;
+  border-radius: 8px;
+}
+.tsh-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid var(--t-line);
+  background: #ffffff;
+  color: var(--t-muted);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.tsh-icon-btn:hover {
+  background: var(--t-surface);
+  color: var(--t-ink);
+}
+.tsh-icon-btn.danger:hover {
+  background: var(--t-neg-soft);
+  border-color: #fecaca;
+  color: var(--t-neg);
+}
+
+/* Alerts */
+.tsh-alert {
+  display: flex;
+  align-items: center;
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-size: 0.86rem;
+  font-weight: 500;
+  border: 1px solid transparent;
+}
+.tsh-alert-info {
+  background: #f0f9ff;
+  border-color: #bae6fd;
+  color: #0c4a6e;
+}
+.tsh-alert-success {
+  background: var(--t-pos-soft);
+  border-color: #bbf7d0;
+  color: #14532d;
+}
+.tsh-alert-warning {
+  background: var(--t-warn-soft);
+  border-color: #fde68a;
+  color: #78350f;
+}
+.tsh-alert-danger {
+  background: var(--t-neg-soft);
+  border-color: #fecaca;
+  color: #7f1d1d;
+}
+
+/* Layout Grid: Main Form + Compact Right Rail */
+.tsh-work-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.65fr) minmax(290px, 1fr);
+  grid-template-columns: minmax(0, 1.85fr) minmax(290px, 0.95fr);
   gap: 18px;
   align-items: start;
 }
 @media (max-width: 992px) {
-  .tsh-top-grid {
+  .tsh-work-grid {
     grid-template-columns: 1fr;
   }
 }
 
-/* ATI Trade Logging Section inside Timesheet */
-.ati-section {
-  background: #f8fafc;
-  border: 1px solid #cbd5e1;
-  border-radius: 10px;
-  padding: 14px 16px;
-  margin: 6px 0 4px;
+/* Subsidiary Selector Pills */
+.tsh-sub-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
+.tsh-sub-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--t-line);
+  background: var(--t-surface);
+  color: var(--t-ink);
+  font-weight: 600;
+  font-size: 0.85rem;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.tsh-sub-pill:hover {
+  border-color: #a5b4fc;
+  background: #ffffff;
+}
+.tsh-sub-pill.active {
+  background: var(--t-accent);
+  border-color: var(--t-accent);
+  color: #ffffff;
+  box-shadow: 0 3px 10px rgba(79, 70, 229, 0.25);
+}
+.tsh-sub-pill-hint {
+  font-size: 0.72rem;
+  font-weight: 500;
+  opacity: 0.78;
+}
+
+/* Inline Segmented Control (Work / Leave, ACS / ATI) */
+.tsh-seg-inline {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 10px;
+  background: #eceef5;
+  gap: 3px;
+}
+.tsh-seg-btn {
+  border: 0;
+  background: transparent;
+  color: var(--t-muted);
+  font-weight: 600;
+  font-size: 0.82rem;
+  padding: 6px 14px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.tsh-seg-btn.active {
+  background: #ffffff;
+  color: var(--t-accent);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
+}
+
+/* Embedded Subsidiary Panels (ACS Applications & ATI Trades) */
+.tsh-sub-panel,
+.ati-section {
+  background: var(--t-surface);
+  border: 1px solid var(--t-line);
+  border-radius: 12px;
+  padding: 16px;
+}
+.tsh-sub-panel-head,
 .ati-section-head {
   display: flex;
   flex-wrap: wrap;
@@ -87,25 +385,31 @@
   gap: 10px;
   margin-bottom: 12px;
 }
+.tsh-sub-panel-title,
 .ati-section-title {
   font-weight: 700;
-  font-size: 0.95rem;
-  color: #0f172a;
+  font-size: 0.94rem;
+  color: var(--t-ink);
 }
+.tsh-sub-panel-sub,
 .ati-section-sub {
   font-size: 0.8rem;
-  color: #475569;
+  color: var(--t-muted);
+  margin-top: 2px;
 }
+.tsh-entry-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.tsh-entry-item,
 .ati-trade-card {
   background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 10px;
-  padding: 12px 14px;
-  margin-bottom: 10px;
+  border: 1px solid var(--t-line);
+  border-radius: 11px;
+  padding: 13px 14px;
 }
-.ati-trade-card:last-child {
-  margin-bottom: 0;
-}
+.tsh-entry-item-head,
 .ati-trade-card-head {
   display: flex;
   flex-wrap: wrap;
@@ -116,195 +420,367 @@
   padding-bottom: 8px;
   border-bottom: 1px solid #f1f5f9;
 }
+.tsh-entry-badge,
 .ati-trade-num {
   font-weight: 700;
-  font-size: 0.82rem;
+  font-size: 0.8rem;
   color: #334155;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
 }
-.ati-picked-pill {
+.tsh-rate-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
   font-size: 0.74rem;
   font-weight: 600;
-  color: #15803d;
-  background: #dcfce7;
-  padding: 2px 8px;
-  border-radius: 999px;
-}
-.ati-total-box {
-  height: 31px;
-  display: flex;
-  align-items: center;
-  padding: 0 10px;
   background: #f1f5f9;
+  color: #475569;
   border: 1px solid #e2e8f0;
-  border-radius: 6px;
-  font-size: 0.84rem;
+}
+.tsh-rate-pill.custom {
+  background: var(--t-accent-soft);
+  border-color: #c7d2fe;
+  color: #3730a3;
+}
+.tsh-est-chip {
+  font-size: 0.8rem;
   font-weight: 700;
-  color: #0f172a;
+  color: var(--t-pos);
+  background: var(--t-pos-soft);
+  border: 1px solid #bbf7d0;
+  border-radius: 999px;
+  padding: 2px 10px;
 }
-
-/* DB-first company search dropdown */
-.ati-sym-wrap {
-  position: relative;
-}
-.ati-sym-menu {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: calc(100% + 2px);
-  z-index: 40;
+.tsh-live-total {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-top: 12px;
+  padding: 10px 14px;
+  border-radius: 10px;
   background: #ffffff;
-  border: 1px solid #cbd5e1;
-  border-radius: 8px;
-  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
-  list-style: none;
-  margin: 0;
-  padding: 4px 0;
-  max-height: 240px;
-  overflow-y: auto;
+  border: 1px solid var(--t-line);
+  font-size: 0.84rem;
 }
-.ati-sym-menu li {
+.tsh-live-total-left {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 10px;
-  font-size: 0.82rem;
-  cursor: pointer;
+  color: var(--t-muted);
 }
-.ati-sym-menu li:hover {
-  background: #eff6ff;
+.tsh-live-total-left strong {
+  color: var(--t-ink);
 }
-.ati-sym-menu li.ati-sym-empty {
-  color: #64748b;
-  cursor: default;
+.tsh-live-total-right {
+  color: var(--t-muted);
 }
-.ati-sym-menu li.ati-sym-more {
-  color: #2563eb;
-  font-weight: 600;
-  border-top: 1px solid #e2e8f0;
-  background: #f8fafc;
+.tsh-live-total-right strong {
+  color: var(--t-accent);
+  font-size: 0.96rem;
 }
-.ati-sym-ticker {
-  font-weight: 700;
-  color: #0f172a;
-  white-space: nowrap;
-}
-.ati-sym-name {
-  flex: 1;
-  min-width: 0;
-  color: #475569;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.ati-sym-badges {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  flex-shrink: 0;
-}
-.ati-db-badge {
-  font-size: 0.68rem;
-  font-weight: 700;
-  color: #0369a1;
-  background: #e0f2fe;
-  padding: 1px 5px;
-  border-radius: 4px;
-}
-.ati-ex-badge {
-  font-size: 0.7rem;
-  color: #64748b;
-  background: #f1f5f9;
-  padding: 1px 6px;
-  border-radius: 4px;
-  white-space: nowrap;
+.tsh-dot {
+  color: var(--t-faint);
 }
 
-/* ATI Payout Summary */
-.ati-ccy-block {
-  padding-top: 10px;
+/* Native Jira Ticket Picker */
+.tsh-ticket-box {
+  border: 1px solid var(--t-line);
+  border-radius: 10px;
+  background: #ffffff;
+  padding: 8px 10px;
+}
+.tsh-ticket-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.tsh-ticket-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--t-accent-soft);
+  color: #312e81;
+  border: 1px solid #c7d2fe;
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+.tsh-ticket-chip button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 0.95rem;
+  line-height: 1;
+  padding: 0;
+  cursor: pointer;
+}
+.tsh-ticket-list {
+  max-height: 180px;
+  overflow-y: auto;
+  margin-top: 6px;
   border-top: 1px solid #f1f5f9;
-  margin-top: 10px;
+  padding-top: 4px;
+}
+.tsh-ticket-opt {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  padding: 6px 8px;
+  border-radius: 7px;
+  font-size: 0.83rem;
+  cursor: pointer;
+}
+.tsh-ticket-opt:hover {
+  background: var(--t-surface);
+}
+.tsh-ticket-opt.selected {
+  background: var(--t-accent-soft);
+  color: #312e81;
+}
+
+/* ATI Buy/Sell toggle & Company Dropdown */
+.ati-side-toggle {
+  display: inline-flex;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid var(--t-line-strong);
+}
+.ati-side-btn {
+  border: 0;
+  background: #ffffff;
+  color: #475569;
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 4px 12px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.ati-side-btn.buy.active {
+  background: #16a34a;
+  color: #ffffff;
+}
+.ati-side-btn.sell.active {
+  background: #dc2626;
+  color: #ffffff;
+}
+.ati-field-label {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--t-muted);
+  margin-bottom: 4px;
+}
+.ati-total-pill {
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  border-radius: 9px;
+  padding: 6px 10px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--t-ink);
+  min-height: 31px;
+  display: flex;
+  align-items: center;
+}
+.ati-sym-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 40;
+  background: #ffffff;
+  border: 1px solid var(--t-line-strong);
+  border-radius: 10px;
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.14);
+  max-height: 250px;
+  overflow-y: auto;
+}
+.ati-sym-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid #f1f5f9;
+  padding: 8px 10px;
+  font-size: 0.84rem;
+  cursor: pointer;
+}
+.ati-sym-item:last-child {
+  border-bottom: 0;
+}
+.ati-sym-item:hover {
+  background: var(--t-accent-soft);
+}
+.ati-sym-item.ati-sym-more {
+  color: var(--t-accent);
+  font-weight: 600;
+  justify-content: flex-start;
+  background: #f8fafc;
+}
+.ati-db-badge {
+  display: inline-block;
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #dcfce7;
+  color: #166534;
+}
+
+/* Payout Summary Metrics */
+.ati-ccy-block {
+  padding-top: 12px;
+  margin-top: 12px;
+  border-top: 1px solid #f1f5f9;
 }
 .ati-ccy-block:first-of-type {
   padding-top: 0;
-  border-top: 0;
   margin-top: 0;
+  border-top: 0;
 }
 .ati-ccy-head {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   margin-bottom: 10px;
 }
 .ati-metrics-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
   gap: 10px;
 }
-@media (max-width: 900px) {
-  .ati-metrics-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-@media (max-width: 520px) {
-  .ati-metrics-grid {
-    grid-template-columns: 1fr;
-  }
-}
+.ati-metric,
 .ati-metric-box {
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
-  border-radius: 10px;
-  padding: 10px 12px;
+  background: var(--t-surface);
+  border: 1px solid var(--t-line);
+  border-radius: 11px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
 }
+.ati-metric.highlight,
 .ati-metric-box.highlight {
-  background: #eff6ff;
-  border-color: #bfdbfe;
+  background: var(--t-accent-soft);
+  border-color: #c7d2fe;
 }
 .ati-metric-label {
-  font-size: 0.74rem;
-  font-weight: 600;
-  color: #475569;
+  font-size: 0.72rem;
+  font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.04em;
+  color: var(--t-muted);
 }
 .ati-metric-val {
-  font-size: 1.2rem;
-  font-weight: 800;
-  color: #0f172a;
-  margin: 2px 0;
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: var(--t-ink);
+  margin: 4px 0 2px;
 }
 .ati-metric-val.up {
-  color: #15803d;
+  color: var(--t-pos);
 }
 .ati-metric-val.down {
-  color: #b91c1c;
+  color: var(--t-neg);
 }
+.ati-metric-hint,
 .ati-metric-sub {
-  font-size: 0.74rem;
-  color: #64748b;
-}
-.tabular-nums {
-  font-variant-numeric: tabular-nums;
+  font-size: 0.76rem;
+  color: var(--t-muted);
 }
 
-/* Team Timesheets */
+/* Rate Customization Box & Pills */
+.tsh-rate-box {
+  background: var(--t-surface);
+  border: 1px solid var(--t-line);
+  border-radius: 12px;
+  padding: 14px;
+}
+.tsh-pill-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: var(--t-accent-soft);
+  color: #3730a3;
+}
+
+/* Clean Tables */
+.tsh-table th {
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--t-muted);
+  border-bottom: 1px solid var(--t-line);
+  white-space: nowrap;
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+.tsh-table td {
+  font-size: 0.86rem;
+  border-color: #f1f5f9;
+  padding-top: 9px;
+  padding-bottom: 9px;
+}
+
+/* Sidebar Status Strip */
+.tsh-status-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  display: inline-block;
+  flex-shrink: 0;
+}
+.tsh-status-dot.done {
+  background: #16a34a;
+}
+.tsh-status-dot.pending {
+  background: #d97706;
+}
+
+/* Team Timesheets Filters & Pills */
 .tt-filters {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
-  margin-bottom: 14px;
+  gap: 8px 10px;
+  margin-bottom: 16px;
+  background: var(--t-card);
+  border: 1px solid var(--t-line);
+  border-radius: 12px;
+  padding: 12px 14px;
+  box-shadow: var(--t-shadow);
 }
 .tt-field {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 13px;
-  color: #4a5568;
   margin: 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--t-muted);
+}
+.tt-field input {
+  width: auto;
 }
 .tt-tickets {
   display: flex;
@@ -312,21 +788,26 @@
   gap: 4px;
 }
 .tt-ticket {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   background: #eef2ff;
   color: #3730a3;
-  border-radius: 4px;
-  padding: 1px 6px;
-  font-size: 12px;
-  max-width: 260px;
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 0.75rem;
+  max-width: 240px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .tt-trade-pill {
-  display: inline-block;
-  border-radius: 4px;
-  padding: 1px 6px;
-  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 0.75rem;
   font-weight: 600;
   white-space: nowrap;
 }
@@ -338,7 +819,33 @@
   background: #fee2e2;
   color: #991b1b;
 }
+.tt-acs-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 999px;
+  padding: 2px 9px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  background: #e0f2fe;
+  color: #075985;
+  white-space: nowrap;
+}
 .tt-desc {
   white-space: pre-wrap;
-  min-width: 260px;
+  max-width: 400px;
+  font-size: 0.86rem;
+}
+
+/* Empty State */
+.tsh-empty {
+  text-align: center;
+  padding: 36px 20px;
+  color: var(--t-muted);
+}
+.tsh-empty i {
+  font-size: 2rem;
+  color: var(--t-faint);
+  display: block;
+  margin-bottom: 8px;
 }

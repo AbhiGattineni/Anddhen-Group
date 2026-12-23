@@ -415,7 +415,7 @@ export const adminPlates = [
     child: 'Team Timesheets',
     route: 'teamtimesheets',
     icon: 'bi-person-lines-fill',
-    desc: "Review your team's daily statuses and the tickets they worked on",
+    desc: 'Daily status updates, team timesheets, ACS/ATI payouts, and custom rates',
   },
   {
     child: 'Website Analytics',
@@ -466,12 +466,6 @@ export const adminPlates = [
     desc: 'Maintain the college directory',
   },
   {
-    child: 'Status Updates',
-    route: 'status',
-    icon: 'bi-graph-up-arrow',
-    desc: 'Daily work and status logs',
-  },
-  {
     child: 'Shopping Products',
     route: 'shopping',
     icon: 'bi-cart3',
@@ -482,12 +476,6 @@ export const adminPlates = [
     route: 'ourTeam',
     icon: 'bi-person-badge',
     desc: 'Team members and profiles',
-  },
-  {
-    child: 'Part-timer Portal',
-    route: 'jobapplication/parttimerportal',
-    icon: 'bi-clock-history',
-    desc: 'Part-timer application status',
   },
   {
     child: 'Device Tracking',

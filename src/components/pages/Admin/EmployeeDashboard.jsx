@@ -1,11 +1,11 @@
-import React, { useMemo, useState } from 'react';
-import { auth } from '../../../services/Authentication/firebase';
-import { useStatusCalendar } from 'src/react-query/useStatusCalender';
+import React, { useEffect, useMemo, useState } from 'react';
+import { useAuth } from 'src/hooks/useAuth';
 import AssignCards from './AssignCards';
 import HappinessIndex from './HappinessIndex';
 import { useRole } from 'src/services/roles/RoleContext';
 import { visibleCards } from 'src/services/roles/cards';
 import { ROLE_LABELS } from 'src/services/roles/roles';
+import { hasSubmittedHappinessToday, todayDateStr } from 'src/services/happiness/happinessIndex';
 import './Dashboard.css';
 
 /**
@@ -13,18 +13,46 @@ import './Dashboard.css';
  * person may open. Admins and above see every card; employees see the ones a
  * super admin granted them under Roles & Access → Card Access.
  *
- * The daily status form used to live here inline. It's a card now (behind
- * Timesheet), so landing here shows what you have access to rather than one
- * feature's form with everything else pushed below the fold.
+ * Prompts signed-in users once per day for their 1–5 Happiness Index rating
+ * (and optional review) and stores it in Firestore `happiness_index`.
  */
 export const EmployeeDashboard = () => {
+  const { user } = useAuth();
   const { role, cards } = useRole();
   const [search, setSearch] = useState('');
+  const [showHappinessPrompt, setShowHappinessPrompt] = useState(false);
 
-  // Only for the happiness prompt below — the status data itself now lives with
-  // the form, on the Timesheet card.
-  const { data: statusUpdates } = useStatusCalendar(auth.currentUser?.uid);
-  const [openHappinessDialog, setOpenHappinessDialog] = useState(true);
+  const uid = user?.uid || '';
+
+  useEffect(() => {
+    if (!uid) return undefined;
+    let alive = true;
+    const skipKey = `happiness_dismissed_${uid}_${todayDateStr()}`;
+    try {
+      if (window.sessionStorage?.getItem(skipKey) === '1') return undefined;
+    } catch (_) {
+      /* storage unavailable */
+    }
+    hasSubmittedHappinessToday(uid)
+      .then(alreadyDone => {
+        if (alive && !alreadyDone) setShowHappinessPrompt(true);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [uid]);
+
+  const handleCloseHappiness = () => {
+    setShowHappinessPrompt(false);
+    if (uid) {
+      try {
+        window.sessionStorage?.setItem(`happiness_dismissed_${uid}_${todayDateStr()}`, '1');
+      } catch (_) {
+        /* ignore */
+      }
+    }
+  };
 
   const myPlates = useMemo(() => visibleCards(role, cards), [role, cards]);
 
@@ -41,12 +69,11 @@ export const EmployeeDashboard = () => {
 
   return (
     <div className="dash-wrap container-fluid px-3 px-md-5">
-      {statusUpdates && statusUpdates.has_submitted_happiness_today === false && (
-        <HappinessIndex
-          open={openHappinessDialog}
-          handleClose={() => setOpenHappinessDialog(false)}
-        />
-      )}
+      <HappinessIndex
+        open={showHappinessPrompt}
+        handleClose={handleCloseHappiness}
+        onSubmitted={() => setShowHappinessPrompt(false)}
+      />
 
       <div className="dash-header d-flex flex-wrap justify-content-between align-items-end gap-3">
         <div>

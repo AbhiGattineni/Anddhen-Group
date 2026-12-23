@@ -48,7 +48,7 @@ service cloud.firestore {
                      'collegelist', 'social_links',
                      'stockParameters', 'stockCompanies', 'stockSnapshots',
                      'quizzes', 'quizQuestions', 'questionSubmissions',
-                     'jiraProducts', 'analyticsConfig'];
+                     'jiraProducts', 'analyticsConfig', 'timesheetPayoutRates'];
     }
 
     // --- User docs: role-change protection (no self-elevation) ---
