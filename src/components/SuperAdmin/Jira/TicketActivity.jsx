@@ -66,6 +66,12 @@ function describe(e) {
       );
     case 'description':
       return <>updated the description</>;
+    case 'attachments':
+      return (
+        <>
+          updated photos from <strong>{from}</strong> to <strong>{to}</strong>
+        </>
+      );
     case 'title':
       return (
         <>

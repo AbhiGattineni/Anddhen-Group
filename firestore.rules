@@ -186,7 +186,10 @@ service cloud.firestore {
       // status holds the Jira card.
       allow read: if signedIn() && resource.data.get('assigneeUid', '') == request.auth.uid;
       allow create, update: if signedIn() && canUseJira()
-        && request.resource.data.keys().size() <= 20
+        && request.resource.data.keys().size() <= 25
+        && (!('attachments' in request.resource.data)
+            || (request.resource.data.attachments is list
+                && request.resource.data.attachments.size() <= 10))
         && (!('estimateHours' in request.resource.data)
             || (request.resource.data.estimateHours is number
                 && request.resource.data.estimateHours > 0
@@ -217,7 +220,7 @@ service cloud.firestore {
         return d.keys().hasOnly(['kind', 'field', 'from', 'to', 'actorUid', 'actorName', 'createdAt'])
           && d.from is string && d.from.size() <= 300
           && d.to is string && d.to.size() <= 300
-          && (d.field in ['description', 'estimate']
+          && (d.field in ['description', 'estimate', 'attachments']
               || (d.field == 'assignee' && t.get('assigneeName', '') == d.to)
               || (d.field in ['status', 'priority', 'type', 'title', 'product', 'deadline']
                   && t.get(d.field, '') == d.to))
