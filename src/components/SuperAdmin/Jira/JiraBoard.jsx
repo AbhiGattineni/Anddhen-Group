@@ -17,9 +17,13 @@ import {
   formatDeadline,
   formatHours,
   deleteTicket,
-  uploadTicketPhoto,
-  deleteTicketPhoto,
 } from 'src/services/jira/jiraBoard';
+import {
+  uploadTicketPhotoDoc,
+  listTicketPhotos,
+  deleteTicketPhotoDoc,
+  deleteAllTicketPhotos,
+} from 'src/services/jira/ticketPhotos';
 import Avatar from './JiraAvatar';
 import TicketActivity from './TicketActivity';
 import TicketPhotos from './TicketPhotos';
@@ -59,6 +63,7 @@ const estimateFields = hours => {
 function TicketModal({ show, ticket, people, products, user, onClose, onSave, onDelete }) {
   const [form, setForm] = useState(EMPTY_FORM);
   const [existingPhotos, setExistingPhotos] = useState([]);
+  const [loadingPhotos, setLoadingPhotos] = useState(false);
   const [pendingPhotos, setPendingPhotos] = useState([]);
   const [removedPhotos, setRemovedPhotos] = useState([]);
   const previewUrlsRef = useRef(new Set());
@@ -76,9 +81,9 @@ function TicketModal({ show, ticket, people, products, user, onClose, onSave, on
       revokeAllPreviews();
       return undefined;
     }
+    let alive = true;
     setError('');
     revokeAllPreviews();
-    setExistingPhotos(Array.isArray(ticket?.attachments) ? ticket.attachments : []);
     setPendingPhotos([]);
     setRemovedPhotos([]);
     setForm(
@@ -96,7 +101,37 @@ function TicketModal({ show, ticket, people, products, user, onClose, onSave, on
           }
         : EMPTY_FORM
     );
-    return undefined;
+
+    if (ticket?.id) {
+      const inline = Array.isArray(ticket.attachments)
+        ? ticket.attachments.filter(a => a && a.url)
+        : [];
+      setExistingPhotos(inline);
+      const hasMeta = Array.isArray(ticket.attachments) && ticket.attachments.length > 0;
+      if (hasMeta) {
+        setLoadingPhotos(true);
+        listTicketPhotos(ticket.id)
+          .then(loaded => {
+            if (!alive) return;
+            const byId = new Map(loaded.map(p => [p.id, p]));
+            const merged = [...loaded, ...inline.filter(a => a.id && !byId.has(a.id))];
+            setExistingPhotos(merged);
+          })
+          .catch(err => console.warn('Could not load ticket photos:', err))
+          .finally(() => {
+            if (alive) setLoadingPhotos(false);
+          });
+      } else {
+        setLoadingPhotos(false);
+      }
+    } else {
+      setExistingPhotos([]);
+      setLoadingPhotos(false);
+    }
+
+    return () => {
+      alive = false;
+    };
   }, [show, ticket]);
 
   useEffect(() => () => revokeAllPreviews(), []);
@@ -367,10 +402,11 @@ function TicketModal({ show, ticket, people, products, user, onClose, onSave, on
               ))}
             </select>
           </div>
+          {loadingPhotos && <div className="text-muted small mt-3">Loading attached photos…</div>}
           <TicketPhotos
             existing={existingPhotos}
             pending={pendingPhotos}
-            disabled={saving}
+            disabled={saving || loadingPhotos}
             onAddFiles={addPhotoFiles}
             onRemoveExisting={removeExistingPhoto}
             onRemovePending={removePendingPhoto}
@@ -714,42 +750,61 @@ export default function JiraBoard() {
     const pendingFiles = Array.isArray(form.pendingFiles) ? form.pendingFiles : [];
     const existingPhotos = Array.isArray(form.existingPhotos) ? form.existingPhotos : [];
     const removedPhotos = Array.isArray(form.removedPhotos) ? form.removedPhotos : [];
-    const uploaded = [];
+    const toMeta = a => ({
+      id: a.id,
+      name: a.name || 'Photo',
+      contentType: a.contentType || 'image/jpeg',
+      size: Number(a.size) || 0,
+      uploadedAt: a.uploadedAt || '',
+    });
 
-    try {
-      for (const file of pendingFiles) {
-        uploaded.push(await uploadTicketPhoto(file, modal.ticket?.key || 'ticket'));
-      }
-      const nextAttachments = [...existingPhotos, ...uploaded];
-      if (
-        nextAttachments.length > 0 ||
-        (Array.isArray(modal.ticket?.attachments) && modal.ticket.attachments.length > 0)
-      ) {
-        fields.attachments = nextAttachments;
-      }
-
-      if (modal.ticket) {
+    if (modal.ticket) {
+      const uploaded = [];
+      try {
+        for (const file of pendingFiles) {
+          uploaded.push(await uploadTicketPhotoDoc(modal.ticket.id, file, user));
+        }
+        const nextAttachments = [...existingPhotos.map(toMeta), ...uploaded];
+        if (
+          nextAttachments.length > 0 ||
+          (Array.isArray(modal.ticket.attachments) && modal.ticket.attachments.length > 0)
+        ) {
+          fields.attachments = nextAttachments;
+        }
         // Diff against the live ticket, not the copy the editor opened with, so
         // a change someone else made meanwhile isn't logged as ours.
         const before = tickets.find(t => t.id === modal.ticket.id) || modal.ticket;
         await updateTicket(modal.ticket.id, fields, before, user);
-      } else {
-        await createTicket({
-          ...fields,
-          reporterUid: user?.uid || '',
-          reporterName: user?.displayName || user?.email || '',
-        });
+      } catch (err) {
+        if (uploaded.length) {
+          await Promise.all(uploaded.map(a => deleteTicketPhotoDoc(modal.ticket.id, a.id)));
+        }
+        throw err;
       }
-    } catch (err) {
-      // Avoid leaving orphaned files in Storage if saving to Firestore fails.
-      if (uploaded.length) {
-        await Promise.all(uploaded.map(a => deleteTicketPhoto(a.storagePath)));
-      }
-      throw err;
-    }
 
-    if (removedPhotos.length) {
-      await Promise.all(removedPhotos.map(a => deleteTicketPhoto(a?.storagePath)));
+      if (removedPhotos.length) {
+        await Promise.all(removedPhotos.map(a => deleteTicketPhotoDoc(modal.ticket.id, a?.id)));
+      }
+    } else {
+      const newId = await createTicket({
+        ...fields,
+        reporterUid: user?.uid || '',
+        reporterName: user?.displayName || user?.email || '',
+      });
+      if (pendingFiles.length) {
+        const uploaded = [];
+        try {
+          for (const file of pendingFiles) {
+            uploaded.push(await uploadTicketPhotoDoc(newId, file, user));
+          }
+          await updateTicket(newId, { attachments: uploaded });
+        } catch (err) {
+          if (uploaded.length) {
+            await Promise.all(uploaded.map(a => deleteTicketPhotoDoc(newId, a.id)));
+          }
+          throw err;
+        }
+      }
     }
   };
 
@@ -941,7 +996,10 @@ export default function JiraBoard() {
         user={user}
         onClose={() => setModal({ show: false, ticket: null })}
         onSave={save}
-        onDelete={() => deleteTicket(modal.ticket.id, modal.ticket.attachments)}
+        onDelete={async () => {
+          await deleteAllTicketPhotos(modal.ticket.id);
+          await deleteTicket(modal.ticket.id, modal.ticket.attachments);
+        }}
       />
     </div>
   );
