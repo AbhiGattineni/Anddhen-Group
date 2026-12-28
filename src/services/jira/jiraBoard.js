@@ -39,11 +39,16 @@ import {
   serverTimestamp,
   Timestamp,
 } from 'firebase/firestore';
-import { db } from '../connector/firebase';
+import { ref as storageRef, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage';
+import { db, storage } from '../connector/firebase';
 
 const TICKETS = 'jiraTickets';
 const PRODUCTS = 'jiraProducts';
 const META_DOC = doc(db, 'jiraMeta', 'board');
+const ATTACHMENTS_DIR = 'jira_attachments';
+
+export const MAX_TICKET_PHOTOS = 10;
+export const MAX_PHOTO_BYTES = 10 * 1024 * 1024; // 10 MB per photo
 
 export const KEY_PREFIX = 'AG';
 
@@ -182,6 +187,69 @@ export async function reportIssue({ product, type, priority, title, description,
   return key;
 }
 
+// ---------------------------------------------------------------- photo attachments
+
+const IMAGE_EXT_RE = /\.(png|jpe?g|gif|webp|bmp|heic|heif|avif)$/i;
+
+/** Validate an image file before staging or uploading to a Jira ticket. */
+export function validateTicketPhoto(file) {
+  if (!file) return 'No file selected.';
+  const type = String(file.type || '').toLowerCase();
+  const name = String(file.name || '');
+  const isImage = type.startsWith('image/') || (!type && IMAGE_EXT_RE.test(name));
+  if (!isImage) {
+    return `"${name || 'File'}" is not an image. Please upload PNG, JPG, GIF, or WebP photos.`;
+  }
+  if (Number(file.size) > MAX_PHOTO_BYTES) {
+    return `"${name || 'Photo'}" exceeds the 10 MB limit.`;
+  }
+  return '';
+}
+
+/** Upload one photo for a Jira ticket to Firebase Storage and return its metadata. */
+export async function uploadTicketPhoto(file, ticketHint = 'ticket') {
+  const validationError = validateTicketPhoto(file);
+  if (validationError) throw new Error(validationError);
+
+  const safeHint =
+    String(ticketHint || 'ticket')
+      .replace(/[^a-zA-Z0-9_-]/g, '')
+      .slice(0, 40) || 'ticket';
+  const safeName =
+    String(file.name || 'photo.png')
+      .replace(/[^a-zA-Z0-9._-]/g, '_')
+      .slice(0, 80) || 'photo.png';
+  const id = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const storagePath = `${ATTACHMENTS_DIR}/${safeHint}/${id}_${safeName}`;
+  const contentType = file.type || 'image/png';
+
+  const fileRef = storageRef(storage, storagePath);
+  await uploadBytes(fileRef, file, { contentType });
+  const url = await getDownloadURL(fileRef);
+
+  return {
+    id,
+    name: String(file.name || safeName).slice(0, 120),
+    url,
+    storagePath,
+    contentType,
+    size: Number(file.size) || 0,
+    uploadedAt: new Date().toISOString(),
+  };
+}
+
+/** Best-effort delete of a stored ticket photo from Firebase Storage. */
+export async function deleteTicketPhoto(storagePath) {
+  if (!storagePath) return;
+  try {
+    await deleteObject(storageRef(storage, storagePath));
+  } catch (err) {
+    if (err?.code !== 'storage/object-not-found') {
+      console.warn('Could not delete ticket photo from storage:', err);
+    }
+  }
+}
+
 // ---------------------------------------------------------------- activity
 
 const ACTIVITY = 'activity';
@@ -197,9 +265,21 @@ export const LOGGED_FIELDS = {
   estimate: 'Time required',
   deadline: 'Deadline',
   product: 'Product / client',
+  attachments: 'Photos',
 };
 
 const clip = v => String(v ?? '').slice(0, 300);
+
+const attachmentIds = list =>
+  (Array.isArray(list) ? list : [])
+    .map(a => a?.id || a?.storagePath || a?.url || '')
+    .filter(Boolean)
+    .join(',');
+
+const photoCountLabel = list => {
+  const n = Array.isArray(list) ? list.length : 0;
+  return `${n} photo${n === 1 ? '' : 's'}`;
+};
 
 /** Log entries for the difference between a ticket and the fields saved over it. */
 function changesFor(before, fields) {
@@ -223,6 +303,12 @@ function changesFor(before, fields) {
   // The text itself would bloat the log; record that it changed.
   if ('description' in fields && (fields.description || '') !== (before.description || '')) {
     add('description', '', '');
+  }
+  if (
+    'attachments' in fields &&
+    attachmentIds(fields.attachments) !== attachmentIds(before.attachments)
+  ) {
+    add('attachments', photoCountLabel(before.attachments), photoCountLabel(fields.attachments));
   }
   return out;
 }
@@ -253,8 +339,8 @@ export async function updateTicket(id, fields, before, user) {
   await batch.commit();
 }
 
-/** Delete a ticket together with its comments and log. */
-export async function deleteTicket(id) {
+/** Delete a ticket together with its comments, history log, and stored photos. */
+export async function deleteTicket(id, attachments = []) {
   const ref = doc(db, TICKETS, id);
   const entries = await getDocs(collection(ref, ACTIVITY));
   // A batch holds 500 writes; a ticket's history rarely comes close, but chunk
@@ -267,6 +353,9 @@ export async function deleteTicket(id) {
     await batch.commit();
   }
   if (!docs.length) await deleteDoc(ref);
+  if (Array.isArray(attachments) && attachments.length) {
+    await Promise.all(attachments.map(a => deleteTicketPhoto(a?.storagePath)));
+  }
 }
 
 /** Live comments + log for one ticket, oldest first. Returns the unsubscribe function. */
