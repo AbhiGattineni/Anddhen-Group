@@ -78,6 +78,14 @@ export async function listStatuses(from, to) {
     .sort((a, b) => b.date.localeCompare(a.date) || a.name.localeCompare(b.name));
 }
 
+/** All statuses across all dates (for cumulative Balances to Clear in Transactions). */
+export async function listAllStatuses() {
+  const snap = await getDocs(collection(db, STATUS));
+  return snap.docs
+    .map(normalize)
+    .sort((a, b) => b.date.localeCompare(a.date) || a.name.localeCompare(b.name));
+}
+
 /**
  * Who is expected to file a timesheet: employees holding the Timesheet card.
  * (Admins hold every card implicitly, so they're only listed once they file.)

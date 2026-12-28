@@ -13,6 +13,8 @@ import useGetSubsidiaries from 'src/react-query/useGetSubsidiaries';
 export const TransactionModal = ({
   editTransaction,
   setEditTransaction,
+  prefill = null,
+  setPrefill,
   showModal,
   setShowModal,
 }) => {
@@ -30,6 +32,7 @@ export const TransactionModal = ({
     sender_name_public: false,
     receiver_name_public: false,
   });
+  const [linkedEmployeeUid, setLinkedEmployeeUid] = useState('');
 
   const [fieldErrors, setFieldErrors] = useState({});
   // Only philanthropy (APS) rows are listed publicly on /aps.
@@ -92,12 +95,13 @@ export const TransactionModal = ({
         .toISOString()
         .slice(0, 16);
 
+      setLinkedEmployeeUid(editTransaction.employee_uid || '');
       setFormData({
         receiver_name: editTransaction.receiver_name || '',
         sender_name: editTransaction.sender_name || '',
         amount:
-          parseInt(editTransaction.credited_amount || 0, 10) +
-          parseInt(editTransaction.debited_amount || 0, 10),
+          parseFloat(editTransaction.credited_amount || 0) +
+          parseFloat(editTransaction.debited_amount || 0),
         transaction_datetime: formattedDate || '',
         transaction_type: editTransaction.transaction_type || '',
         payment_type: editTransaction.payment_type || '',
@@ -107,10 +111,30 @@ export const TransactionModal = ({
         sender_name_public: editTransaction.sender_name_public === true,
         receiver_name_public: editTransaction.receiver_name_public === true,
       });
+    } else if (prefill) {
+      const now = new Date();
+      const localIso = new Date(now.getTime() - now.getTimezoneOffset() * 60000)
+        .toISOString()
+        .slice(0, 16);
+      setLinkedEmployeeUid(prefill.employee_uid || '');
+      setFormData({
+        receiver_name: prefill.receiver_name || '',
+        sender_name: prefill.sender_name || 'Anddhen Group',
+        amount: prefill.amount != null ? String(prefill.amount) : '',
+        transaction_datetime: prefill.transaction_datetime || localIso,
+        transaction_type: prefill.transaction_type || 'debit',
+        payment_type: prefill.payment_type || 'UPI',
+        subsidiary: prefill.subsidiary || 'ACS',
+        currency: prefill.currency || 'INR',
+        description: prefill.description || '',
+        sender_name_public: false,
+        receiver_name_public: false,
+      });
     }
-  }, [editTransaction]);
+  }, [editTransaction, prefill]);
 
   const resetForm = () => {
+    setLinkedEmployeeUid('');
     setFormData({
       receiver_name: '',
       sender_name: '',
@@ -215,6 +239,7 @@ export const TransactionModal = ({
       transaction_type: formData.transaction_type,
       sender_name_public: isAps && formData.sender_name_public,
       receiver_name_public: isAps && formData.receiver_name_public,
+      ...(linkedEmployeeUid ? { employee_uid: linkedEmployeeUid } : {}),
     };
 
     let amount = parseFloat(formData.amount).toFixed(2);
@@ -240,7 +265,8 @@ export const TransactionModal = ({
     resetForm();
     setShowModal(false);
     setEditTransaction(null);
-  }, [setShowModal, setEditTransaction]);
+    if (setPrefill) setPrefill(null);
+  }, [setShowModal, setEditTransaction, setPrefill]);
 
   return (
     <Modal
@@ -768,6 +794,7 @@ TransactionModal.propTypes = {
     currency: PropTypes.string.isRequired,
     debited_amount: PropTypes.string.isRequired,
     description: PropTypes.string.isRequired,
+    employee_uid: PropTypes.string,
     id: PropTypes.number.isRequired,
     payment_type: PropTypes.string.isRequired,
     receiver_id: PropTypes.string.isRequired,
@@ -783,6 +810,8 @@ TransactionModal.propTypes = {
     uploaded_datetime: PropTypes.string.isRequired,
   }),
   setEditTransaction: PropTypes.func.isRequired,
+  prefill: PropTypes.object,
+  setPrefill: PropTypes.func,
   showModal: PropTypes.bool.isRequired,
   setShowModal: PropTypes.func.isRequired,
 };
