@@ -245,6 +245,21 @@ service cloud.firestore {
         && ((resource.data.kind == 'comment' && resource.data.actorUid == request.auth.uid)
             || !existsAfter(/databases/$(database)/documents/jiraTickets/$(ticketId)));
     }
+    // Photo attachments for a Jira ticket (stored as compressed data:image/* docs
+    // in Firestore so attachments work without Firebase Storage).
+    match /jiraTickets/{ticketId}/photos/{photoId} {
+      allow read, delete: if signedIn() && canUseJira();
+      allow create: if signedIn() && canUseJira()
+        && request.resource.data.keys().hasOnly([
+          'name', 'dataUrl', 'contentType', 'size', 'uploadedAt', 'uploadedBy'
+        ])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 150
+        && request.resource.data.dataUrl is string
+        && request.resource.data.dataUrl.matches('data:image/.*')
+        && request.resource.data.dataUrl.size() <= 900000;
+    }
     match /jiraMeta/{docId} {
       // Only the ticket counter lives here; the Contact page reads it and may
       // advance it by exactly one (to allocate a key for a customer report).
