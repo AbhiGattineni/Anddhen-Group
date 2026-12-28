@@ -285,7 +285,7 @@ service cloud.firestore {
     match /Status_updates/{statusId} {
       allow read: if signedIn()
         && (resource.data.get('user_id', '') == request.auth.uid
-            || hasCard('teamtimesheets') || hasCard('status'));
+            || hasCard('teamtimesheets') || hasCard('status') || hasCard('transactions'));
       allow create: if signedIn()
         && request.resource.data.get('user_id', '') == request.auth.uid
         && request.resource.data.keys().size() <= 60;
