@@ -358,25 +358,25 @@ export const Transaction = () => {
   };
 
   return (
-    <div className="tx-wrap">
+    <div className="txl-wrap">
       {/* Header */}
-      <header className="tx-header">
-        <div className="tx-header-left">
-          <span className="tx-header-icon">
+      <header className="txl-header">
+        <div className="txl-header-left">
+          <span className="txl-header-icon">
             <i className="bi bi-cash-coin" />
           </span>
           <div>
-            <h1 className="tx-title">Transactions &amp; Payouts</h1>
-            <p className="tx-subtitle">
+            <h1 className="txl-title">Transactions &amp; Payouts</h1>
+            <p className="txl-subtitle">
               Track company credits &amp; debits and clear part-timer balances calculated from
               Timesheets.
             </p>
           </div>
         </div>
-        <div className="tx-header-actions">
+        <div className="txl-header-actions">
           <button
             type="button"
-            className="tx-btn tx-btn-ghost"
+            className="txl-btn txl-btn-ghost"
             onClick={() => setShowSubsidiaryModal(true)}
           >
             <i className="bi bi-diagram-3" />
@@ -384,7 +384,7 @@ export const Transaction = () => {
           </button>
           <button
             type="button"
-            className="tx-btn tx-btn-ghost"
+            className="txl-btn txl-btn-ghost"
             onClick={handleExportPDF}
             disabled={isGeneratingPDF || isLoading || filteredRows.length === 0}
           >
@@ -393,7 +393,7 @@ export const Transaction = () => {
           </button>
           <button
             type="button"
-            className="tx-btn tx-btn-primary"
+            className="txl-btn txl-btn-primary"
             onClick={openAddModal}
             disabled={isLoading}
           >
@@ -404,51 +404,51 @@ export const Transaction = () => {
       </header>
 
       {/* 4-Card KPI Strip */}
-      <section className="tx-kpi-grid" aria-label="Financial overview">
-        <div className="tx-kpi-card">
-          <div className="tx-kpi-label">Net Balance</div>
-          <div className={`tx-kpi-value tabular-nums ${ledgerKpis.net >= 0 ? 'pos' : 'neg'}`}>
+      <section className="txl-kpi-grid" aria-label="Financial overview">
+        <div className="txl-kpi-card">
+          <div className="txl-kpi-label">Net Balance</div>
+          <div className={`txl-kpi-value tabular-nums ${ledgerKpis.net >= 0 ? 'pos' : 'neg'}`}>
             {fmtMoney(ledgerKpis.net, selectedCurrency || 'INR')}
           </div>
-          <div className="tx-kpi-sub">Active credits minus debits</div>
+          <div className="txl-kpi-sub">Active credits minus debits</div>
         </div>
 
-        <div className="tx-kpi-card">
-          <div className="tx-kpi-label">Total Inflow</div>
-          <div className="tx-kpi-value tabular-nums">
+        <div className="txl-kpi-card">
+          <div className="txl-kpi-label">Total Inflow</div>
+          <div className="txl-kpi-value tabular-nums">
             {fmtMoney(ledgerKpis.credits, selectedCurrency || 'INR')}
           </div>
-          <div className="tx-kpi-sub">
+          <div className="txl-kpi-sub">
             {ledgerKpis.creditCount} credit{ledgerKpis.creditCount === 1 ? '' : 's'}
           </div>
         </div>
 
-        <div className="tx-kpi-card">
-          <div className="tx-kpi-label">Total Outflow</div>
-          <div className="tx-kpi-value tabular-nums">
+        <div className="txl-kpi-card">
+          <div className="txl-kpi-label">Total Outflow</div>
+          <div className="txl-kpi-value tabular-nums">
             {fmtMoney(ledgerKpis.debits, selectedCurrency || 'INR')}
           </div>
-          <div className="tx-kpi-sub">
+          <div className="txl-kpi-sub">
             {ledgerKpis.debitCount} debit{ledgerKpis.debitCount === 1 ? '' : 's'}
           </div>
         </div>
 
         <button
           type="button"
-          className="tx-kpi-card highlight"
+          className="txl-kpi-card highlight"
           onClick={() =>
             balancesRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
           }
         >
-          <div className="tx-kpi-label">Balances to Clear</div>
-          <div className="tx-kpi-value tabular-nums">
+          <div className="txl-kpi-label">Balances to Clear</div>
+          <div className="txl-kpi-value tabular-nums">
             {balancesLoading
               ? '…'
               : pendingKpis.inr > 0 || pendingKpis.usd === 0
                 ? fmtMoney(pendingKpis.inr, 'INR')
                 : fmtMoney(pendingKpis.usd, 'USD')}
           </div>
-          <div className="tx-kpi-sub">
+          <div className="txl-kpi-sub">
             {balancesLoading
               ? 'Loading timesheets…'
               : pendingKpis.totalPendingPeople === 0
@@ -465,10 +465,10 @@ export const Transaction = () => {
       </section>
 
       {/* Redesigned Fluid Transactions Table */}
-      <section className="tx-card" aria-label="Transactions ledger">
-        <div className="tx-toolbar">
-          <div className="tx-toolbar-left">
-            <div className="tx-search">
+      <section className="txl-card" aria-label="Transactions ledger">
+        <div className="txl-toolbar">
+          <div className="txl-toolbar-left">
+            <div className="txl-search">
               <i className="bi bi-search" />
               <input
                 type="search"
@@ -483,10 +483,10 @@ export const Transaction = () => {
               />
             </div>
 
-            <div className="tx-pills" role="group" aria-label="Subsidiary quick filter">
+            <div className="txl-pills" role="group" aria-label="Subsidiary quick filter">
               <button
                 type="button"
-                className={`tx-pill ${selectedSubsidiary === '' ? 'active' : ''}`}
+                className={`txl-pill ${selectedSubsidiary === '' ? 'active' : ''}`}
                 onClick={() => {
                   setSelectedSubsidiary('');
                   setPageIndex(0);
@@ -498,7 +498,7 @@ export const Transaction = () => {
                 <button
                   key={sub}
                   type="button"
-                  className={`tx-pill ${selectedSubsidiary === sub ? 'active' : ''}`}
+                  className={`txl-pill ${selectedSubsidiary === sub ? 'active' : ''}`}
                   onClick={() => {
                     setSelectedSubsidiary(selectedSubsidiary === sub ? '' : sub);
                     setPageIndex(0);
@@ -510,9 +510,9 @@ export const Transaction = () => {
             </div>
           </div>
 
-          <div className="tx-toolbar-right">
+          <div className="txl-toolbar-right">
             <select
-              className="form-select form-select-sm tx-select"
+              className="form-select form-select-sm txl-select"
               value={selectedType}
               onChange={e => {
                 setSelectedType(e.target.value);
@@ -525,17 +525,17 @@ export const Transaction = () => {
               <option value="debit">Debits only</option>
             </select>
 
-            <div className="tx-seg" role="group" aria-label="Table row density">
+            <div className="txl-seg" role="group" aria-label="Table row density">
               <button
                 type="button"
-                className={`tx-seg-btn ${density === 'cozy' ? 'active' : ''}`}
+                className={`txl-seg-btn ${density === 'cozy' ? 'active' : ''}`}
                 onClick={() => setDensity('cozy')}
               >
                 Cozy
               </button>
               <button
                 type="button"
-                className={`tx-seg-btn ${density === 'compact' ? 'active' : ''}`}
+                className={`txl-seg-btn ${density === 'compact' ? 'active' : ''}`}
                 onClick={() => setDensity('compact')}
               >
                 Compact
@@ -544,7 +544,7 @@ export const Transaction = () => {
 
             <button
               type="button"
-              className={`tx-btn tx-btn-ghost btn-xs ${showMoreFilters ? 'active' : ''}`}
+              className={`txl-btn txl-btn-ghost btn-xs ${showMoreFilters ? 'active' : ''}`}
               onClick={() => setShowMoreFilters(v => !v)}
             >
               <i className="bi bi-funnel" />
@@ -554,8 +554,8 @@ export const Transaction = () => {
         </div>
 
         {showMoreFilters && (
-          <div className="tx-subfilters">
-            <label className="tx-inline-field">
+          <div className="txl-subfilters">
+            <label className="txl-inline-field">
               From Date
               <input
                 type="date"
@@ -567,7 +567,7 @@ export const Transaction = () => {
                 }}
               />
             </label>
-            <label className="tx-inline-field">
+            <label className="txl-inline-field">
               To Date
               <input
                 type="date"
@@ -579,7 +579,7 @@ export const Transaction = () => {
                 }}
               />
             </label>
-            <label className="tx-inline-field">
+            <label className="txl-inline-field">
               Payment Mode
               <select
                 className="form-select form-select-sm"
@@ -597,7 +597,7 @@ export const Transaction = () => {
                 ))}
               </select>
             </label>
-            <label className="tx-inline-field">
+            <label className="txl-inline-field">
               Currency
               <select
                 className="form-select form-select-sm"
@@ -616,16 +616,16 @@ export const Transaction = () => {
               </select>
             </label>
             {hasActiveFilters && (
-              <button type="button" className="tx-btn tx-btn-ghost btn-xs" onClick={resetFilters}>
+              <button type="button" className="txl-btn txl-btn-ghost btn-xs" onClick={resetFilters}>
                 Reset All
               </button>
             )}
           </div>
         )}
 
-        <div className="table-responsive">
+        <div className="txl-table-scroll">
           <table
-            className={`table align-middle mb-0 tx-table ${density === 'compact' ? 'compact' : ''}`}
+            className={`table align-middle mb-0 txl-table ${density === 'compact' ? 'compact' : ''}`}
           >
             <thead>
               <tr>
@@ -672,36 +672,33 @@ export const Transaction = () => {
                     <tr key={tx.id || globalIdx} className={tx.deleted ? 'voided' : ''}>
                       <td className="text-nowrap">
                         <div className="fw-medium">{dt.day}</div>
-                        <div className="tx-meta">
+                        <div className="txl-meta">
                           {dt.time}
                           {tx.accountant_name ? ` · ${tx.accountant_name}` : ''}
                         </div>
                       </td>
                       <td>
                         <div className="d-flex align-items-center gap-2">
-                          <span className="tx-avatar">{partyInitials(primaryParty)}</span>
-                          <div className="min-w-0">
-                            <div className="fw-semibold text-truncate" style={{ maxWidth: 280 }}>
-                              {tx.sender_name || '—'}{' '}
-                              <span className="text-muted fw-normal">→</span>{' '}
-                              {tx.receiver_name || '—'}
-                            </div>
+                          <span className="txl-avatar">{partyInitials(primaryParty)}</span>
+                          <div className="fw-semibold txl-parties">
+                            {tx.sender_name || '—'} <span className="text-muted fw-normal">→</span>{' '}
+                            {tx.receiver_name || '—'}
                           </div>
                         </div>
                       </td>
                       <td className="text-nowrap">
                         {tx.subsidiary && (
-                          <span className="tx-chip accent me-1">{tx.subsidiary}</span>
+                          <span className="txl-chip accent me-1">{tx.subsidiary}</span>
                         )}
-                        <span className="tx-meta">{tx.payment_type || '—'}</span>
+                        <span className="txl-meta">{tx.payment_type || '—'}</span>
                       </td>
                       <td>
-                        <div className="tx-note" title={tx.description || ''}>
+                        <div className="txl-note" title={tx.description || ''}>
                           {tx.description || '—'}
                         </div>
                       </td>
                       <td className="text-end text-nowrap tabular-nums">
-                        <span className={`tx-amount-pill ${isCredit ? 'credit' : 'debit'}`}>
+                        <span className={`txl-amount-pill ${isCredit ? 'credit' : 'debit'}`}>
                           {isCredit ? '+' : '−'}
                           {fmtMoney(amount, cur)}
                         </span>
@@ -711,12 +708,12 @@ export const Transaction = () => {
                       </td>
                       <td className="text-end text-nowrap">
                         {tx.deleted ? (
-                          <span className="tx-meta">Voided</span>
+                          <span className="txl-meta">Voided</span>
                         ) : (
                           <div className="d-inline-flex gap-1">
                             <button
                               type="button"
-                              className="tx-icon-btn"
+                              className="txl-icon-btn"
                               onClick={() => openEditModal(tx)}
                               title="Edit transaction"
                               aria-label="Edit transaction"
@@ -725,7 +722,7 @@ export const Transaction = () => {
                             </button>
                             <button
                               type="button"
-                              className="tx-icon-btn danger"
+                              className="txl-icon-btn danger"
                               onClick={() => {
                                 setDeleteTransactionId(tx.id);
                                 setShowConfirmation(true);
@@ -746,7 +743,7 @@ export const Transaction = () => {
           </table>
         </div>
 
-        <div className="tx-footer">
+        <div className="txl-footer">
           <span>
             Showing <strong>{pageRows.length}</strong> of <strong>{filteredRows.length}</strong>{' '}
             transactions
@@ -755,7 +752,7 @@ export const Transaction = () => {
           <div className="d-flex align-items-center gap-2">
             <button
               type="button"
-              className="tx-btn tx-btn-ghost btn-xs"
+              className="txl-btn txl-btn-ghost btn-xs"
               disabled={safePageIndex === 0}
               onClick={() => setPageIndex(p => Math.max(0, p - 1))}
             >
@@ -766,7 +763,7 @@ export const Transaction = () => {
             </span>
             <button
               type="button"
-              className="tx-btn tx-btn-ghost btn-xs"
+              className="txl-btn txl-btn-ghost btn-xs"
               disabled={safePageIndex >= pageCount - 1}
               onClick={() => setPageIndex(p => Math.min(pageCount - 1, p + 1))}
             >

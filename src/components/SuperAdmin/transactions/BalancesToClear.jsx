@@ -89,26 +89,26 @@ export default function BalancesToClear({
   };
 
   return (
-    <section className="tx-card tx-bal-section" aria-label="Balances to Clear">
-      <div className="tx-card-head">
+    <section className="txl-card txl-bal-section" aria-label="Balances to Clear">
+      <div className="txl-card-head">
         <div>
           <div className="d-flex align-items-center gap-2 flex-wrap">
-            <h2 className="tx-section-title mb-0">Balances to Clear</h2>
-            <span className="tx-chip accent">Auto-calculated from Timesheets</span>
+            <h2 className="txl-section-title mb-0">Balances to Clear</h2>
+            <span className="txl-chip accent">Auto-calculated from Timesheets</span>
           </div>
-          <p className="tx-section-sub mb-0">
+          <p className="txl-section-sub mb-0">
             Cumulative ACS job-application earnings and ATI realized P&amp;L payouts minus paid
             transactions. Click any row for pending &amp; paid details.
           </p>
         </div>
 
         <div className="d-flex flex-wrap align-items-center gap-2">
-          <div className="tx-seg" role="tablist" aria-label="Balance status filter">
+          <div className="txl-seg" role="tablist" aria-label="Balance status filter">
             <button
               type="button"
               role="tab"
               aria-selected={statusFilter === 'pending'}
-              className={`tx-seg-btn ${statusFilter === 'pending' ? 'active' : ''}`}
+              className={`txl-seg-btn ${statusFilter === 'pending' ? 'active' : ''}`}
               onClick={() => setStatusFilter('pending')}
             >
               Pending Only
@@ -117,7 +117,7 @@ export default function BalancesToClear({
               type="button"
               role="tab"
               aria-selected={statusFilter === 'all'}
-              className={`tx-seg-btn ${statusFilter === 'all' ? 'active' : ''}`}
+              className={`txl-seg-btn ${statusFilter === 'all' ? 'active' : ''}`}
               onClick={() => setStatusFilter('all')}
             >
               All People ({rows.length})
@@ -125,7 +125,7 @@ export default function BalancesToClear({
           </div>
 
           <select
-            className="form-select form-select-sm tx-select"
+            className="form-select form-select-sm txl-select"
             value={subFilter}
             onChange={e => setSubFilter(e.target.value)}
             aria-label="Filter balances by subsidiary"
@@ -137,7 +137,7 @@ export default function BalancesToClear({
 
           <button
             type="button"
-            className={`tx-btn tx-btn-ghost btn-xs ${showDateFilter || fromDate || toDate ? 'active' : ''}`}
+            className={`txl-btn txl-btn-ghost btn-xs ${showDateFilter || fromDate || toDate ? 'active' : ''}`}
             onClick={() => setShowDateFilter(v => !v)}
           >
             <i className="bi bi-calendar3 me-1" />
@@ -147,8 +147,8 @@ export default function BalancesToClear({
       </div>
 
       {showDateFilter && (
-        <div className="tx-subfilters">
-          <label className="tx-inline-field">
+        <div className="txl-subfilters">
+          <label className="txl-inline-field">
             From
             <input
               type="date"
@@ -158,7 +158,7 @@ export default function BalancesToClear({
               onChange={e => setFromDate(e.target.value)}
             />
           </label>
-          <label className="tx-inline-field">
+          <label className="txl-inline-field">
             To
             <input
               type="date"
@@ -171,7 +171,7 @@ export default function BalancesToClear({
           {(fromDate || toDate) && (
             <button
               type="button"
-              className="tx-btn tx-btn-ghost btn-xs"
+              className="txl-btn txl-btn-ghost btn-xs"
               onClick={() => {
                 setFromDate('');
                 setToDate('');
@@ -200,8 +200,8 @@ export default function BalancesToClear({
             : 'No timesheet payout records found for the selected filter.'}
         </div>
       ) : (
-        <div className="table-responsive">
-          <table className="table align-middle mb-0 tx-table">
+        <div className="txl-table-scroll">
+          <table className="table align-middle mb-0 txl-table">
             <thead>
               <tr>
                 <th>Part-Timer / Employee</th>
@@ -219,7 +219,7 @@ export default function BalancesToClear({
                 return (
                   <tr
                     key={row.key}
-                    className="tx-bal-row"
+                    className="txl-bal-row"
                     onClick={() => setActiveKey(row.key)}
                     onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && setActiveKey(row.key)}
                     tabIndex={0}
@@ -228,17 +228,17 @@ export default function BalancesToClear({
                   >
                     <td>
                       <div className="d-flex align-items-center gap-2">
-                        <span className="tx-avatar">{initials(row.name)}</span>
+                        <span className="txl-avatar">{initials(row.name)}</span>
                         <div>
                           <div className="fw-semibold text-dark">{row.name}</div>
-                          <div className="tx-meta">{row.currency} · Click for breakdown</div>
+                          <div className="txl-meta">{row.currency} · Click for breakdown</div>
                         </div>
                       </div>
                     </td>
                     <td>
                       <div className="d-flex gap-1 flex-wrap">
                         {row.subsidiaries.map(s => (
-                          <span key={s} className="tx-chip accent">
+                          <span key={s} className="txl-chip accent">
                             {s}
                           </span>
                         ))}
@@ -259,16 +259,16 @@ export default function BalancesToClear({
                     </td>
                     <td>
                       {isCleared ? (
-                        <span className="tx-status cleared">Cleared</span>
+                        <span className="txl-status cleared">Cleared</span>
                       ) : (
-                        <span className="tx-status pending">Pending</span>
+                        <span className="txl-status pending">Pending</span>
                       )}
                     </td>
                     <td className="text-end text-nowrap">
                       {isCleared ? (
                         <button
                           type="button"
-                          className="tx-btn tx-btn-ghost btn-xs"
+                          className="txl-btn txl-btn-ghost btn-xs"
                           onClick={e => {
                             e.stopPropagation();
                             setActiveKey(row.key);
@@ -279,7 +279,7 @@ export default function BalancesToClear({
                       ) : (
                         <button
                           type="button"
-                          className="tx-btn tx-btn-primary btn-xs"
+                          className="txl-btn txl-btn-primary btn-xs"
                           onClick={e => {
                             e.stopPropagation();
                             triggerPay(row);
@@ -300,7 +300,7 @@ export default function BalancesToClear({
       {/* Slide-over Detail Drawer for Clicked Person */}
       {activeRow && (
         <div
-          className="tx-drawer-backdrop"
+          className="txl-drawer-backdrop"
           onClick={e => {
             if (e.target === e.currentTarget) setActiveKey('');
           }}
@@ -308,13 +308,13 @@ export default function BalancesToClear({
           aria-modal="true"
           aria-label={`Payout details for ${activeRow.name}`}
         >
-          <div className="tx-drawer">
-            <div className="tx-drawer-head">
+          <div className="txl-drawer">
+            <div className="txl-drawer-head">
               <div className="d-flex align-items-center gap-3">
-                <span className="tx-avatar lg">{initials(activeRow.name)}</span>
+                <span className="txl-avatar lg">{initials(activeRow.name)}</span>
                 <div>
                   <h3 className="h6 fw-bold mb-0">{activeRow.name}</h3>
-                  <div className="tx-meta">
+                  <div className="txl-meta">
                     {activeRow.subsidiaries.join(' & ')} · {activeRow.currency}
                     {fromDate || toDate
                       ? ` · ${fromDate || 'Start'} to ${toDate || 'Today'}`
@@ -330,35 +330,35 @@ export default function BalancesToClear({
               />
             </div>
 
-            <div className="tx-drawer-body">
-              <div className="tx-drawer-kpis">
-                <div className="tx-mini-kpi">
-                  <span className="tx-mini-label">Total Earned</span>
-                  <span className="tx-mini-val tabular-nums">
+            <div className="txl-drawer-body">
+              <div className="txl-drawer-kpis">
+                <div className="txl-mini-kpi">
+                  <span className="txl-mini-label">Total Earned</span>
+                  <span className="txl-mini-val tabular-nums">
                     {fmtMoney(activeRow.totalEarned, activeRow.currency)}
                   </span>
                 </div>
-                <div className="tx-mini-kpi">
-                  <span className="tx-mini-label">Paid So Far</span>
-                  <span className="tx-mini-val tabular-nums text-success">
+                <div className="txl-mini-kpi">
+                  <span className="txl-mini-label">Paid So Far</span>
+                  <span className="txl-mini-val tabular-nums text-success">
                     {fmtMoney(activeRow.totalPaid, activeRow.currency)}
                   </span>
                 </div>
-                <div className="tx-mini-kpi highlight">
-                  <span className="tx-mini-label">Pending Balance</span>
-                  <span className="tx-mini-val tabular-nums">
+                <div className="txl-mini-kpi highlight">
+                  <span className="txl-mini-label">Pending Balance</span>
+                  <span className="txl-mini-val tabular-nums">
                     {fmtMoney(activeRow.balanceDue, activeRow.currency)}
                   </span>
                 </div>
               </div>
 
               {/* Earned / Pending Breakdown */}
-              <div className="tx-drawer-block">
-                <div className="tx-drawer-block-title">Pending / Earned Breakdown</div>
+              <div className="txl-drawer-block">
+                <div className="txl-drawer-block-title">Pending / Earned Breakdown</div>
 
                 {activeRow.acs && (
-                  <div className="tx-detail-box mb-3">
-                    <div className="tx-detail-box-head">
+                  <div className="txl-detail-box mb-3">
+                    <div className="txl-detail-box-head">
                       <span>
                         <i className="bi bi-briefcase me-1 text-primary" />
                         ACS · Job Applications ({activeRow.acs.directCount} direct,{' '}
@@ -369,7 +369,7 @@ export default function BalancesToClear({
                       </strong>
                     </div>
                     <div className="table-responsive">
-                      <table className="table table-sm mb-0 tx-mini-table">
+                      <table className="table table-sm mb-0 txl-mini-table">
                         <thead>
                           <tr>
                             <th>Student</th>
@@ -385,7 +385,7 @@ export default function BalancesToClear({
                               <td>
                                 <div className="fw-semibold">{st.studentName}</div>
                                 {st.whatsappGroup && (
-                                  <div className="tx-meta">{st.whatsappGroup}</div>
+                                  <div className="txl-meta">{st.whatsappGroup}</div>
                                 )}
                               </td>
                               <td className="text-end tabular-nums">{st.directCount}</td>
@@ -405,8 +405,8 @@ export default function BalancesToClear({
                 )}
 
                 {activeRow.ati && (
-                  <div className="tx-detail-box">
-                    <div className="tx-detail-box-head">
+                  <div className="txl-detail-box">
+                    <div className="txl-detail-box-head">
                       <span>
                         <i className="bi bi-graph-up-arrow me-1 text-primary" />
                         ATI · Realized P&amp;L Only ({activeRow.ati.rates.payoutRatePct}% after{' '}
@@ -419,7 +419,7 @@ export default function BalancesToClear({
                     <div className="p-3">
                       <div className="row g-2 mb-2">
                         <div className="col-4">
-                          <div className="tx-meta">Realized P&amp;L</div>
+                          <div className="txl-meta">Realized P&amp;L</div>
                           <div
                             className={`fw-bold small tabular-nums ${
                               activeRow.ati.realizedProfit > 0
@@ -433,13 +433,13 @@ export default function BalancesToClear({
                           </div>
                         </div>
                         <div className="col-4">
-                          <div className="tx-meta">{activeRow.ati.rates.taxRatePct}% Tax</div>
+                          <div className="txl-meta">{activeRow.ati.rates.taxRatePct}% Tax</div>
                           <div className="fw-bold small tabular-nums">
                             {fmtMoney(activeRow.ati.tax, activeRow.currency)}
                           </div>
                         </div>
                         <div className="col-4">
-                          <div className="tx-meta">After-Tax Profit</div>
+                          <div className="txl-meta">After-Tax Profit</div>
                           <div className="fw-bold small tabular-nums">
                             {fmtMoney(activeRow.ati.afterTaxProfit, activeRow.currency)}
                           </div>
@@ -468,7 +468,7 @@ export default function BalancesToClear({
                           ))}
                         </div>
                       ) : (
-                        <div className="tx-meta pt-1">
+                        <div className="txl-meta pt-1">
                           No closed trades with realized P&amp;L yet (open holdings &amp; watchlist
                           stocks are excluded).
                         </div>
@@ -479,25 +479,25 @@ export default function BalancesToClear({
               </div>
 
               {/* Paid Transactions History */}
-              <div className="tx-drawer-block">
-                <div className="tx-drawer-block-title">
+              <div className="txl-drawer-block">
+                <div className="txl-drawer-block-title">
                   Paid History ({activeRow.paidTransactions.length})
                 </div>
-                <div className="tx-detail-box">
+                <div className="txl-detail-box">
                   {activeRow.paidTransactions.length === 0 ? (
                     <div className="p-3 text-muted small">
                       No debit payments recorded yet for {activeRow.name}.
                     </div>
                   ) : (
-                    <div className="tx-paid-list">
+                    <div className="txl-paid-list">
                       {activeRow.paidTransactions.map((tx, idx) => (
-                        <div key={tx.id || `${tx.date}-${idx}`} className="tx-paid-item">
+                        <div key={tx.id || `${tx.date}-${idx}`} className="txl-paid-item">
                           <div className="min-w-0">
                             <div className="fw-semibold small">
                               {tx.date || '—'} · {tx.subsidiary || 'General'}
                               {tx.paymentType ? ` (${tx.paymentType})` : ''}
                             </div>
-                            <div className="tx-meta text-truncate">
+                            <div className="txl-meta text-truncate">
                               {tx.description || 'No description'}
                             </div>
                           </div>
@@ -512,10 +512,10 @@ export default function BalancesToClear({
               </div>
             </div>
 
-            <div className="tx-drawer-foot">
+            <div className="txl-drawer-foot">
               <button
                 type="button"
-                className="tx-btn tx-btn-ghost"
+                className="txl-btn txl-btn-ghost"
                 onClick={() => setActiveKey('')}
               >
                 Close
@@ -523,7 +523,7 @@ export default function BalancesToClear({
               {activeRow.balanceDue > 0 ? (
                 <button
                   type="button"
-                  className="tx-btn tx-btn-primary"
+                  className="txl-btn txl-btn-primary"
                   onClick={() => triggerPay(activeRow)}
                 >
                   <i className="bi bi-cash-coin me-1" />
