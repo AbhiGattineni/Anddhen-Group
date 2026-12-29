@@ -1,6 +1,6 @@
 import React from 'react';
 import PropTypes from 'prop-types';
-import { ratingClass, ruleText, valueText } from 'src/services/stocks/ratings';
+import { badRuleText, ratingClass, ruleText, valueText } from 'src/services/stocks/ratings';
 
 /** Coloured "7.5" (green ≥ 7, orange ≥ 4, red below), or "—" with hover reason. */
 export function RatingBadge({ score, size, reason }) {
@@ -82,19 +82,16 @@ export function RatingBreakdown({ result, loading }) {
               <tr key={c.param.key} className={`rt-${c.status}`}>
                 <td>
                   <div className="fw-semibold">{c.param.name}</div>
-                  {c.rule.note && <div className="small text-muted">{c.rule.note}</div>}
                 </td>
                 <td className="text-end text-nowrap tabular-nums">
                   {valueText(c.param, c.rule, c.metric)}
-                  {c.why && c.status !== 'skip' && c.status !== 'na' && (
-                    <div className="small text-muted">{c.why}</div>
-                  )}
                 </td>
                 <td className="small text-nowrap">
-                  {ruleText(c.param, c.rule)}
+                  <div>good {ruleText(c.param, c.rule)}</div>
                   {c.rule.okay != null && (
                     <div className="text-muted">okay {ruleText(c.param, c.rule, c.rule.okay)}</div>
                   )}
+                  <div className="text-muted">bad {badRuleText(c.param, c.rule)}</div>
                 </td>
                 <td className="small text-nowrap rt-status">
                   <i className={`bi ${STATUS[c.status].icon} me-1`} />
@@ -106,11 +103,6 @@ export function RatingBreakdown({ result, loading }) {
           </tbody>
         </table>
       </div>
-      <p className="small text-muted mt-2 mb-0">
-        1 point when a parameter meets its target, ½ when it’s only okay. Rating = points ÷
-        parameters with data × 10 (needs at least 4). Figures from Yahoo Finance, refreshed weekly;
-        thresholds are set in Parameters. A screening aid, not investment advice.
-      </p>
     </div>
   );
 }
