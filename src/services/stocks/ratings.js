@@ -106,14 +106,23 @@ export function ruleFor(p) {
 const fmtNum = v =>
   Math.abs(v) >= 100 ? Math.round(v).toLocaleString() : (Math.round(v * 100) / 100).toString();
 
-/** "≥ +10% YoY", "≤ 2× profit", "≥ 15%". */
-export function ruleText(p, rule, v) {
-  const op = rule.higher ? '≥' : '≤';
-  const n = v ?? rule.target;
+function formatRuleBound(p, rule, op, n) {
   if (rule.basis === 'yoy') return `${op} ${n >= 0 ? '+' : ''}${fmtNum(n)}% YoY`;
   if (rule.basis === 'xProfit') return `${op} ${fmtNum(n)}× net profit`;
   const unit = p.unit === '%' ? '%' : p.unit === 'x' ? '×' : p.unit ? ` ${p.unit}` : '';
   return `${op} ${fmtNum(n)}${unit}`;
+}
+
+/** "≥ +10% YoY", "≤ 2× net profit", "≥ 15%". */
+export function ruleText(p, rule, v) {
+  const op = rule.higher ? '≥' : '≤';
+  return formatRuleBound(p, rule, op, v ?? rule.target);
+}
+
+/** "< +5% YoY", "> 3× net profit", "< 10%". */
+export function badRuleText(p, rule) {
+  const op = rule.higher ? '<' : '>';
+  return formatRuleBound(p, rule, op, rule.okay ?? rule.target);
 }
 
 const BASIS_LABEL = {
