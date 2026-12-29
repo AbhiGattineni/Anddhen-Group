@@ -421,36 +421,41 @@ const CompanyAnalysis = ({
         )}
 
         {shownCompany && !(target?.add && !company) && (
-          <div className="ca-quote">
-            <div>
-              <span className="text-muted small">Latest price (LTP)</span>
-              <strong>{activeQuote ? money(activeQuote.price, activeQuote.currency) : '—'}</strong>
-              {activeQuote?.changePct != null && (
-                <span className={`ltp-pnl ${activeQuote.changePct >= 0 ? 'up' : 'down'}`}>
-                  {activeQuote.changePct >= 0 ? '+' : '−'}
-                  {Math.abs(activeQuote.changePct).toFixed(2)}% today
-                </span>
-              )}
+          <>
+            <div className="ca-quote">
+              <div>
+                <span className="text-muted small">Latest price (LTP)</span>
+                <strong>
+                  {activeQuote ? money(activeQuote.price, activeQuote.currency) : '—'}
+                </strong>
+                {activeQuote?.changePct != null && (
+                  <span className={`ltp-pnl ${activeQuote.changePct >= 0 ? 'up' : 'down'}`}>
+                    {activeQuote.changePct >= 0 ? '+' : '−'}
+                    {Math.abs(activeQuote.changePct).toFixed(2)}% today
+                  </span>
+                )}
+              </div>
+              {company &&
+                (watch ? (
+                  <div className="small">
+                    <i className="bi bi-eye me-1" />
+                    Watchlist since <strong>{watch.addedDay}</strong> at{' '}
+                    <strong>{money(watch.price, watch.currency)}</strong>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn btn-sm stk-btn-ghost"
+                    disabled={watching || !company.ticker || !user}
+                    onClick={() => watchCompany(company)}
+                  >
+                    <i className="bi bi-eye me-1" />
+                    {watching ? 'Adding…' : "Add to watchlist at today's price"}
+                  </button>
+                ))}
             </div>
-            {company &&
-              (watch ? (
-                <div className="small">
-                  <i className="bi bi-eye me-1" />
-                  Watchlist since <strong>{watch.addedDay}</strong> at{' '}
-                  <strong>{money(watch.price, watch.currency)}</strong>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  className="btn btn-sm stk-btn-ghost"
-                  disabled={watching || !company.ticker || !user}
-                  onClick={() => watchCompany(company)}
-                >
-                  <i className="bi bi-eye me-1" />
-                  {watching ? 'Adding…' : "Add to watchlist at today's price"}
-                </button>
-              ))}
-          </div>
+            <LtpBar live={live} canRefresh />
+          </>
         )}
         {msg && <div className={`alert alert-${msg.type} py-2 mb-3`}>{msg.text}</div>}
         {rating && <RatingBreakdown result={rating} loading={ratingsLoading} />}
@@ -495,18 +500,15 @@ const CompanyAnalysis = ({
           </div>
         )}
         {shownCompany && (
-          <>
-            <LtpBar live={live} canRefresh />
-            <CompanyTimeline
-              company={shownCompany}
-              trades={companyTrades}
-              watch={watch}
-              quote={activeQuote}
-              logs={company ? logs : []}
-              myAliasId={myAliasId}
-              onDeleteLog={removeLog}
-            />
-          </>
+          <CompanyTimeline
+            company={shownCompany}
+            trades={companyTrades}
+            watch={watch}
+            quote={activeQuote}
+            logs={company ? logs : []}
+            myAliasId={myAliasId}
+            onDeleteLog={removeLog}
+          />
         )}
       </Modal.Body>
     </Modal>

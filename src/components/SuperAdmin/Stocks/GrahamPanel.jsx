@@ -315,14 +315,6 @@ export default function GrahamPanel({ symbol, quote, fallbackCurrency, sector, c
           </div>
         </div>
       </div>
-
-      <p className="small text-muted mt-2 mb-0">
-        Graham Number sets a defensive ceiling (P/E ≤ 15 and P/B ≤ 1.5). Revised Intrinsic Value
-        scales by expected 5-year EPS growth (g) and today&apos;s market AAA bond yield (Y). Margin
-        of safety = (Intrinsic Value − LTP) ÷ Intrinsic Value (Undervalued ≥ 20%, Near fair value
-        −10% to +20%, Overvalued below −10%). Inputs refresh daily from Yahoo Finance &amp; bond
-        yields; edit any field to run what-if scenarios. A screening aid, not investment advice.
-      </p>
     </div>
   );
 }

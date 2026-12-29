@@ -1704,6 +1704,10 @@
 .ca-modal-body .ca-sector {
   max-width: 320px;
 }
+.ca-modal-body .ca-quote + .ltp-bar {
+  margin-top: 8px;
+  margin-bottom: 14px;
+}
 .ca-modal-body .ca-logs {
   margin: 16px 0;
 }
